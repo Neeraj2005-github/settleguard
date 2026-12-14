@@ -45,13 +45,13 @@ The design is a modular monolith with packages by feature under `com.settleguard
 
 ## Current implementation status
 
-**Repository migration is in progress.** The repository contains the SettleGuard handoff documents and a small backend scaffold copied from EventRelay. The Maven coordinates, application configuration, and Java package/class names still require migration. There is no SettleGuard API, frontend application, Flyway migration, authentication, or reconciliation implementation. Application startup and tests have not been verified for SettleGuard. The planned features above are not completed features.
+The SettleGuard backend foundation provides a Spring Boot executable JAR, PostgreSQL connectivity, the first Flyway migration, and a local Actuator health endpoint. Imports, reconciliation, authentication, investigations, and the frontend are planned features.
 
 ## Repository structure
 
 | Path | Current role |
 | --- | --- |
-| `backend/` | Spring Boot scaffold awaiting SettleGuard migration |
+| `backend/` | Spring Boot application, Flyway migrations, and PostgreSQL integration tests |
 | `frontend/` | Placeholder for React |
 | `docs/` | Project handoff, implementation contracts and development log |
 | `tests/` | Placeholder for cross-component tests |
@@ -59,7 +59,61 @@ The design is a modular monolith with packages by feature under `com.settleguard
 | `.github/workflows/` | Placeholder for future CI |
 | `AGENTS.md` | Development and manual commit rules |
 
-Development will use local PostgreSQL. The Java 21 toolchain, Maven, database setup, build, and startup must be verified in a later authorized milestone. Do not use real financial records or credentials in this repository.
+## Local backend setup on Windows
+
+Use JDK 21, Maven 3.9.11, and local PostgreSQL 17. These commands use the installed JDK and accept either Maven on PATH or an existing local Maven 3.9.11 wrapper cache. Run from the repository root in PowerShell.
+
+~~~powershell
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21' # Adjust for your JDK installation.
+$java = Join-Path $env:JAVA_HOME 'bin\java.exe'
+$maven = (Get-Command mvn.cmd -ErrorAction SilentlyContinue).Source
+if (!$maven) {
+    $cache = Join-Path $env:USERPROFILE '.m2\wrapper\dists\apache-maven-3.9.11'
+    $maven = Get-ChildItem -LiteralPath $cache -Filter mvn.cmd -Recurse -ErrorAction SilentlyContinue |
+        Select-Object -First 1 -ExpandProperty FullName
+}
+if (!$maven) { throw 'Set $maven to the full path to Maven 3.9.11 bin\mvn.cmd.' }
+& $java -version
+& $maven -version
+~~~
+
+The Maven version output should show Java 21. The absolute executable paths avoid any older Java on PATH.
+
+### Provision the development and test databases
+
+In an interactive PostgreSQL administrator session (for example `& 'C:\Program Files\PostgreSQL\17\bin\psql.exe' -h 127.0.0.1 -U postgres -d postgres -W`), run the following once for new SettleGuard roles and databases. The `\password` commands prompt privately. If the names already exist, verify ownership and reuse the dedicated databases with their existing credentials.
+
+~~~sql
+CREATE ROLE settleguard_dev LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+\password settleguard_dev
+CREATE DATABASE settleguard OWNER settleguard_dev;
+CREATE ROLE settleguard_test LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+\password settleguard_test
+CREATE DATABASE settleguard_test OWNER settleguard_test;
+~~~
+
+Use these dedicated owners for local development and tests. They can apply Flyway migrations in their respective databases. Use separate migration and runtime roles with narrower grants before any hosted deployment.
+
+### Build, run and verify
+
+Set the variables in the same PowerShell session as Maven and Java. The example file lists the keys only. Spring Boot reads process environment variables.
+
+~~~powershell
+$env:SETTLEGUARD_DB_PORT = '5432'
+$env:SETTLEGUARD_DB_USER = 'settleguard_dev'
+$env:SETTLEGUARD_DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Dev database password' -AsSecureString)).Password
+$env:SETTLEGUARD_TEST_DB_PORT = '5432'
+$env:SETTLEGUARD_TEST_DB_USER = 'settleguard_test'
+$env:SETTLEGUARD_TEST_DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Test database password' -AsSecureString)).Password
+
+& $maven -B -f backend/pom.xml clean verify dependency:tree
+if ($LASTEXITCODE -ne 0) { throw 'Backend verification failed.' }
+& $java -jar backend/target/settleguard-backend-0.1.0-SNAPSHOT.jar
+~~~
+
+In a second shell, run `Invoke-RestMethod http://127.0.0.1:8080/actuator/health`. A healthy app returns `{"status":"UP"}`. Stop it with Ctrl+C when finished and close the credential-bearing shell. Keep credentials out of shell history and repository files.
+
+The application connects to `settleguard`. Tests require the separate `settleguard_test` database and use a random HTTP port. Both database ports default to 5432. Flyway applies V1 on the first startup, creates one demo organization, and validates the existing history on subsequent starts. Hibernate uses schema validation. This milestone has no JPA entity mappings, so the integration test also checks the table, seed, named constraints and migration history directly in PostgreSQL.
 
 ## Project documentation
 
@@ -70,3 +124,4 @@ Development will use local PostgreSQL. The Java 21 toolchain, Maven, database se
 - [Database design](docs/database-design.md)
 - [API contract](docs/api-contract.md)
 - [Development log](docs/development-log.md)
+- [Backend foundation study notes](docs/learning/03-backend-foundation.md)

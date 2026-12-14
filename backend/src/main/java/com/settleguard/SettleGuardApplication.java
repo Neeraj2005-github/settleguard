@@ -1,12 +1,12 @@
-package com.eventrelay;
+package com.settleguard;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class EventRelayApplication {
+public class SettleGuardApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(EventRelayApplication.class, args);
+        SpringApplication.run(SettleGuardApplication.class, args);
     }
 }

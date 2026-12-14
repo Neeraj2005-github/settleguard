@@ -44,3 +44,23 @@
 - Cases open explicitly. Case edits and notes use the parent version and append one audit event in the same transaction. The API wraps failures in Problem Details.
 - Documentation checks confirmed all five contracts, seven README documentation links, five Mermaid blocks, all 19 endpoint/role pairs and all eight demo category counts. Git scope checks found only the seven documentation paths changed and no backend or handoff diff.
 - Pending implementation: establish the Java/Maven shell setup and dedicated PostgreSQL database, migrate the copied backend scaffold, confirm dependency resolution, and verify the first Flyway migration. Later milestones must prove the concurrent transaction and authorization behaviors against real PostgreSQL. This milestone does not produce application test or benchmark results.
+
+## Feature 03 — Spring Boot and PostgreSQL foundation
+
+**Status:** Complete. Build, PostgreSQL integration tests, packaged startup, health, and migration restart checks passed.
+
+### Changes and decisions
+
+- Changed the Maven coordinates to `com.settleguard:settleguard-backend:0.1.0-SNAPSHOT` and moved the application and integration test to `com.settleguard`. Kept Spring Boot 4.2.0, which Spring publishes as a stable release compatible with Java 21. The framework parent manages the PostgreSQL, Flyway, JPA, validation, Web MVC, Actuator, and test versions.
+- Configured loopback HTTP and PostgreSQL connections, HikariCP, UTC JDBC handling, Hibernate schema validation, bounded multipart requests, and status-only health. The integration tests use separate credentials and fix the database name to `settleguard_test`.
+- Added Flyway V1 for `organizations` with a UUID primary key, unique and fixed `demo` slug, nonblank name, and nonnull creation time. It seeds one deterministic demo row. User accounts and later tables are reserved for their own milestones.
+- Updated `README.md` and `.env.example` for PowerShell and dedicated PostgreSQL users, and added the [study notes](learning/03-backend-foundation.md). Deferred adding a Maven Wrapper to avoid another bootstrap path in this milestone. The documented commands accept the verified Maven 3.9.11 installation and use process-level configuration.
+
+### Verification setup
+
+- Maven 3.9.11 reported Oracle Java 21.0.6. The PostgreSQL 17.4 executable and existing service were available. No SettleGuard database credentials were present for that service.
+- Verification uses a separate local PostgreSQL 17.4 instance bound to loopback, with separate non-superuser owners of `settleguard` and `settleguard_test`. The existing Windows service and its databases are outside this verification. The README provides SQL for provisioning the two databases for ordinary local work.
+- The first Maven run reached real PostgreSQL and applied V1. One test failed because Boot added liveness and readiness groups to the health response. Disabled those probe groups for the agreed minimal response and reran verification.
+- `mvn -B -ntp -f backend/pom.xml clean verify dependency:tree` returned BUILD SUCCESS with 2 tests, 0 failures, 0 errors, and 0 skipped. Maven compiled with release 21 and resolved PostgreSQL JDBC 42.7.14, Flyway 12.11.0, Hibernate 7.4.15.Final, and HikariCP 7.1.0. The PostgreSQL-backed tests verified the V1 seed and constraints, the effective Hibernate validation setting, and HTTP 200 for health and HTTP 404 for the Actuator environment endpoint.
+- Started the packaged JAR twice against the same dedicated `settleguard` database using `java -jar backend/target/settleguard-backend-0.1.0-SNAPSHOT.jar --server.port=58083`. Both starts returned `{"status":"UP"}` at `/actuator/health`. Flyway applied V1 on the first start and reported the schema up to date on restart. Direct `psql` queries confirmed the same demo row and the same single successful V1 history row, including its installation timestamp, after both starts.
+- Verified the active backend sources and packaged JAR contain no EventRelay identity. Stopped the isolated PostgreSQL instance after verification. The next milestone can add import schema objects and CSV ingestion under the approved contracts.
