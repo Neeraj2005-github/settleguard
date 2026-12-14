@@ -45,7 +45,13 @@ The design is a modular monolith with packages by feature under `com.settleguard
 
 ## Current implementation status
 
-The SettleGuard backend foundation provides a Spring Boot executable JAR, PostgreSQL connectivity, the first Flyway migration, and a local Actuator health endpoint. Imports, reconciliation, authentication, investigations, and the frontend are planned features.
+The SettleGuard backend provides a Spring Boot executable JAR, PostgreSQL connectivity, the first Flyway migration, a local Actuator health endpoint, and a standalone CSV validation and normalization module. Import persistence and upload endpoints, reconciliation, authentication, investigations, and the frontend remain planned.
+
+### CSV validation
+
+`CsvImportParser` validates the internal payment and provider settlement schemas in the [data contract](docs/data-contract.md). It accepts strict UTF-8 with an optional leading BOM, LF or CRLF, and valid single-line quoted fields. It enforces 5 MiB and 10,000 data records, rejects blank records and malformed CSV, and preserves normalized values alongside original decoded fields and record numbers.
+
+The parser uses exact `BigDecimal` amounts and UTC instants, preserves duplicate references, and fingerprints the original bytes with SHA-256. A rejected file produces up to 20 safe errors without returning partially validated rows. The synthetic PAY101–PAY104 fixtures are in `backend/src/test/resources/imports/`.
 
 ## Repository structure
 
@@ -115,6 +121,8 @@ In a second shell, run `Invoke-RestMethod http://127.0.0.1:8080/actuator/health`
 
 The application connects to `settleguard`. Tests require the separate `settleguard_test` database and use a random HTTP port. Both database ports default to 5432. Flyway applies V1 on the first startup, creates one demo organization, and validates the existing history on subsequent starts. Hibernate uses schema validation. This milestone has no JPA entity mappings, so the integration test also checks the table, seed, named constraints and migration history directly in PostgreSQL.
 
+To run only the CSV unit tests without PostgreSQL, use `& $maven -B -f backend/pom.xml "-Dtest=CsvImportParserTests" test`. Run the full verification command above for the CSV tests and PostgreSQL foundation tests together. Feature 04 verification passed all 49 CSV tests and 2 PostgreSQL foundation tests. See the [development log](docs/development-log.md) for the command and test environment.
+
 ## Project documentation
 
 - [Project handoff](docs/SettleGuard_Master_Project_Handoff.md)
@@ -125,3 +133,4 @@ The application connects to `settleguard`. Tests require the separate `settlegua
 - [API contract](docs/api-contract.md)
 - [Development log](docs/development-log.md)
 - [Backend foundation study notes](docs/learning/03-backend-foundation.md)
+- [CSV validation study notes](docs/learning/04-csv-import-validation.md)
