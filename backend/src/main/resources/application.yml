@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: eventrelay-backend
+  datasource:
+    url: jdbc:postgresql://localhost:5432/${POSTGRES_DB:eventrelay}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
