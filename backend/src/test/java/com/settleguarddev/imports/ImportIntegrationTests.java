@@ -1,5 +1,6 @@
 package com.settleguarddev.imports;
 
+import com.settleguard.auth.AuthenticatedTestApp;
 import com.settleguard.imports.ImportService;
 import com.settleguard.imports.SourceType;
 import org.flywaydb.core.Flyway;
@@ -27,7 +28,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.HexFormat;
@@ -38,7 +38,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import static com.settleguarddev.imports.Gate1ImportConfiguration.DEMO_ORG;
+import static com.settleguard.auth.AccountPrincipal.DEMO_ORGANIZATION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -59,16 +59,12 @@ class ImportIntegrationTests {
     private String token;
 
     @BeforeAll
-    void startGate() {
-        byte[] secret = new byte[32];
-        new SecureRandom().nextBytes(secret);
-        token = HexFormat.of().formatHex(secret);
-        app = Gate1ImportLauncher.start(0, Gate1ImportLauncher.port("SETTLEGUARD_TEST_DB_PORT", 5432),
-                Gate1ImportLauncher.required("SETTLEGUARD_TEST_DB_USER"),
-                Gate1ImportLauncher.required("SETTLEGUARD_TEST_DB_PASSWORD"), token);
+    void startAuthenticatedApp() throws Exception {
+        app = AuthenticatedTestApp.start(AuthenticatedTestApp.newKey());
         jdbc = app.getBean(JdbcTemplate.class);
         json = app.getBean(JsonMapper.class);
         http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        token = AuthenticatedTestApp.operatorToken(app, http);
         port = app.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
         assertEquals("settleguard_test", jdbc.queryForObject("SELECT current_database()", String.class));
     }
@@ -167,7 +163,8 @@ class ImportIntegrationTests {
                 .POST(HttpRequest.BodyPublishers.noBody()).build()), 401, "UNAUTHENTICATED");
         problem(send(request("/api/v1/imports/" + UUID.randomUUID()).header("Origin", "http://localhost:5173")
                 .GET().build()), 403, "ORIGIN_FORBIDDEN");
-        problem(send(request("/actuator/health").GET().build()), 404, "NOT_FOUND");
+        assertEquals(200, send(request("/actuator/health").GET().build()).statusCode());
+        problem(send(request("/actuator/env").GET().build()), 403, "FORBIDDEN");
         problem(send(request("/api/v1/imports/not-a-uuid").GET().build()), 400, "INVALID_BATCH_ID");
         problem(send(request("/api/v1/imports/" + UUID.randomUUID()).GET().build()), 404, "BATCH_NOT_FOUND");
         problem(send(request("/api/v1/imports/internal").header("Content-Type", "text/plain")
@@ -249,7 +246,7 @@ class ImportIntegrationTests {
                     """);
             try {
                 var service = app.getBean(ImportService.class);
-                var rejection = assertThrows(RuntimeException.class, () -> service.upload(DEMO_ORG,
+                var rejection = assertThrows(RuntimeException.class, () -> service.upload(DEMO_ORGANIZATION,
                         SourceType.INTERNAL, new ByteArrayInputStream(csv), "rollback.csv"));
                 assertEquals("23514", sqlState(rejection), rejection.toString());
                 var response = post("internal", "rollback.csv", csv);
@@ -374,7 +371,7 @@ class ImportIntegrationTests {
 
     private int fingerprintCount(SourceType type, byte[] bytes) throws Exception {
         return count("SELECT count(*) FROM import_batches WHERE organization_id = ? AND source_type = ? AND file_sha256 = ?",
-                DEMO_ORG, type.name(), digest(bytes));
+                DEMO_ORGANIZATION, type.name(), digest(bytes));
     }
 
     private int count(String sql, Object... args) {

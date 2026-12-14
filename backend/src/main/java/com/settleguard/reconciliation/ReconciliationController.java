@@ -1,16 +1,14 @@
-package com.settleguarddev.imports;
+package com.settleguard.reconciliation;
 
-import com.settleguard.reconciliation.ReconciliationCategory;
-import com.settleguard.reconciliation.ReconciliationService;
-import com.settleguard.reconciliation.ReconciliationViews;
-import com.settleguard.reconciliation.ReportingWindow;
+import com.settleguard.auth.AccountPrincipal;
+import com.settleguard.common.ApiFailure;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -41,11 +39,11 @@ class ReconciliationController {
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ReconciliationViews.Run> create(
-            @RequestAttribute(Gate1ImportConfiguration.ACTOR_ATTRIBUTE) Gate1ImportConfiguration.Actor actor,
+            @AuthenticationPrincipal AccountPrincipal actor,
             @RequestBody JsonNode body) {
         if (!body.isObject() || body.size() != FIELDS.size()
                 || FIELDS.stream().anyMatch(field -> !body.path(field).isString())) {
-            throw new ImportProblems.RequestFailure(400, "INVALID_REQUEST",
+            throw new ApiFailure(400, "INVALID_REQUEST",
                     "Supply internalBatchId, providerBatchId, windowStart and windowEnd as strings.");
         }
         var window = window(body.path("windowStart").asString(), body.path("windowEnd").asString());
@@ -58,14 +56,14 @@ class ReconciliationController {
 
     @GetMapping("/{id}")
     ReconciliationViews.Run get(
-            @RequestAttribute(Gate1ImportConfiguration.ACTOR_ATTRIBUTE) Gate1ImportConfiguration.Actor actor,
+            @AuthenticationPrincipal AccountPrincipal actor,
             @PathVariable String id) {
         return service.get(actor.organizationId(), uuid(id, "INVALID_RUN_ID"));
     }
 
     @GetMapping("/{id}/results")
     ReconciliationViews.Page results(
-            @RequestAttribute(Gate1ImportConfiguration.ACTOR_ATTRIBUTE) Gate1ImportConfiguration.Actor actor,
+            @AuthenticationPrincipal AccountPrincipal actor,
             @PathVariable String id, @RequestParam MultiValueMap<String, String> filters) {
         if (filters.keySet().stream().anyMatch(field -> !FILTERS.contains(field))
                 || filters.values().stream().anyMatch(values -> values.size() != 1)) {
@@ -89,14 +87,14 @@ class ReconciliationController {
         } catch (IllegalArgumentException ignored) {
             // Report the same safe error for all malformed values.
         }
-        throw new ImportProblems.RequestFailure(400, code, "Identifier must be a UUID.");
+        throw new ApiFailure(400, code, "Identifier must be a UUID.");
     }
 
     private static ReportingWindow window(String start, String end) {
         try {
             return new ReportingWindow(timestamp(start), timestamp(end));
         } catch (DateTimeParseException | IllegalArgumentException failure) {
-            throw new ImportProblems.RequestFailure(400, "INVALID_WINDOW",
+            throw new ApiFailure(400, "INVALID_WINDOW",
                     "Supply a valid offset datetime for each bound and a start before the end.");
         }
     }
@@ -115,7 +113,7 @@ class ReconciliationController {
         try {
             return ReconciliationCategory.valueOf(value);
         } catch (IllegalArgumentException failure) {
-            throw new ImportProblems.RequestFailure(400, "INVALID_CATEGORY", "Unknown reconciliation category.");
+            throw new ApiFailure(400, "INVALID_CATEGORY", "Unknown reconciliation category.");
         }
     }
 
@@ -133,8 +131,8 @@ class ReconciliationController {
         throw invalidPagination();
     }
 
-    private static ImportProblems.RequestFailure invalidPagination() {
-        return new ImportProblems.RequestFailure(400, "INVALID_PAGINATION",
+    private static ApiFailure invalidPagination() {
+        return new ApiFailure(400, "INVALID_PAGINATION",
                 "Supply page and size at most once, with page >= 0 and size between 1 and 100.");
     }
 }

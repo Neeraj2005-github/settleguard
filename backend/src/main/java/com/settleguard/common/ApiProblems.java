@@ -1,4 +1,4 @@
-package com.settleguarddev.imports;
+package com.settleguard.common;
 
 import com.settleguard.imports.ImportValidationException;
 import com.settleguard.reconciliation.ReconciliationFailure;
@@ -21,8 +21,8 @@ import java.util.Map;
 import java.util.UUID;
 
 @RestControllerAdvice
-class ImportProblems {
-    private static final Logger LOG = LoggerFactory.getLogger(ImportProblems.class);
+public class ApiProblems {
+    private static final Logger LOG = LoggerFactory.getLogger(ApiProblems.class);
 
     @ExceptionHandler(ImportValidationException.class)
     ResponseEntity<Map<String, Object>> validation(ImportValidationException failure, HttpServletRequest request) {
@@ -32,9 +32,13 @@ class ImportProblems {
         return response(status, problem);
     }
 
-    @ExceptionHandler(RequestFailure.class)
-    ResponseEntity<Map<String, Object>> request(RequestFailure failure, HttpServletRequest request) {
-        return response(failure.status, body(request, failure.status, failure.code, failure.getMessage()));
+    @ExceptionHandler(ApiFailure.class)
+    ResponseEntity<Map<String, Object>> request(ApiFailure failure, HttpServletRequest request) {
+        var builder = ResponseEntity.status(failure.status()).contentType(MediaType.APPLICATION_PROBLEM_JSON);
+        if (failure.status() == 429) {
+            builder.header("Retry-After", "60");
+        }
+        return builder.body(body(request, failure.status(), failure.code(), failure.getMessage()));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
@@ -49,7 +53,7 @@ class ImportProblems {
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     ResponseEntity<Map<String, Object>> mediaType(HttpServletRequest request) {
-        String detail = isReconciliation(request) ? "Use an application/json request." : "Use a multipart/form-data request.";
+        String detail = isImport(request) ? "Use a multipart/form-data request." : "Use an application/json request.";
         return response(415, body(request, 415, "UNSUPPORTED_MEDIA_TYPE", detail));
     }
 
@@ -67,9 +71,9 @@ class ImportProblems {
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String, Object>> unexpected(Exception failure, HttpServletRequest request) {
         boolean reconciliation = isReconciliation(request);
-        var problem = body(request, 500, reconciliation ? "RECONCILIATION_FAILED" : "IMPORT_FAILED",
-                reconciliation ? "The reconciliation request could not be completed." : "The import request could not be completed.");
-        LOG.warn("Gate 1 request failed traceId={} exceptionType={}",
+        String code = reconciliation ? "RECONCILIATION_FAILED" : isImport(request) ? "IMPORT_FAILED" : "REQUEST_FAILED";
+        var problem = body(request, 500, code, "The request could not be completed.");
+        LOG.warn("API request failed traceId={} exceptionType={}",
                 problem.get("traceId"), failure.getClass().getSimpleName());
         return response(500, problem);
     }
@@ -78,19 +82,23 @@ class ImportProblems {
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
     }
 
-    static Map<String, Object> body(HttpServletRequest request, int status, String code, String detail) {
+    private static Map<String, Object> body(HttpServletRequest request, int status, String code, String detail) {
+        return body(request.getRequestURI(), status, code, detail);
+    }
+
+    public static Map<String, Object> body(String path, int status, String code, String detail) {
         var fields = new LinkedHashMap<String, Object>();
         fields.put("type", "urn:settleguard:problem:" + code.toLowerCase(Locale.ROOT).replace('_', '-'));
         fields.put("title", HttpStatus.valueOf(status).getReasonPhrase());
         fields.put("status", status);
         fields.put("detail", detail);
         // Do not reflect arbitrary path segments submitted in an invalid request.
-        String path = request.getRequestURI();
         if (path.matches("/api/v1/imports/(internal|provider|[0-9a-fA-F-]{36})")
-                || path.matches("/api/v1/reconciliations(?:/[0-9a-fA-F-]{36}(?:/results)?)?")) {
+                || path.matches("/api/v1/reconciliations(?:/[0-9a-fA-F-]{36}(?:/results)?)?")
+                || path.matches("/api/v1/(?:auth/(?:login|password)|users(?:/[0-9a-fA-F-]{36})?)")) {
             fields.put("instance", path);
         } else {
-            fields.put("instance", isReconciliation(request) ? "/api/v1/reconciliations" : "/api/v1/imports");
+            fields.put("instance", "/api/v1");
         }
         fields.put("code", code);
         fields.put("traceId", UUID.randomUUID().toString());
@@ -101,14 +109,7 @@ class ImportProblems {
         return request.getRequestURI().startsWith("/api/v1/reconciliations");
     }
 
-    static final class RequestFailure extends RuntimeException {
-        final int status;
-        final String code;
-
-        RequestFailure(int status, String code, String detail) {
-            super(detail);
-            this.status = status;
-            this.code = code;
-        }
+    private static boolean isImport(HttpServletRequest request) {
+        return request.getRequestURI().startsWith("/api/v1/imports/");
     }
 }

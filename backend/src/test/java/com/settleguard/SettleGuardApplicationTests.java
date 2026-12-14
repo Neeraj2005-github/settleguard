@@ -1,5 +1,6 @@
 package com.settleguard;
 
+import com.settleguard.auth.AuthenticatedTestApp;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -34,6 +35,8 @@ class SettleGuardApplicationTests {
 
     @DynamicPropertySource
     static void isolatedDatabase(DynamicPropertyRegistry registry) {
+        String signingKey = AuthenticatedTestApp.newKey();
+        registry.add("SETTLEGUARD_JWT_KEY", () -> signingKey);
         String user = requiredEnvironmentVariable("SETTLEGUARD_TEST_DB_USER");
         String password = requiredEnvironmentVariable("SETTLEGUARD_TEST_DB_PASSWORD");
         String portText = System.getenv().getOrDefault("SETTLEGUARD_TEST_DB_PORT", "5432");
@@ -79,7 +82,7 @@ class SettleGuardApplicationTests {
             HttpResponse<String> health = get(client, "/actuator/health");
             assertEquals(200, health.statusCode());
             assertEquals("{\"status\":\"UP\"}", health.body());
-            assertEquals(404, get(client, "/actuator/env").statusCode());
+            assertEquals(401, get(client, "/actuator/env").statusCode());
         }
     }
 

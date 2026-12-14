@@ -1,5 +1,6 @@
 package com.settleguarddev.imports;
 
+import com.settleguard.auth.AuthenticatedTestApp;
 import com.settleguard.reconciliation.ReconciliationFailure;
 import com.settleguard.reconciliation.ReconciliationService;
 import com.settleguard.reconciliation.ReportingWindow;
@@ -25,11 +26,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -37,7 +36,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import static com.settleguarddev.imports.Gate1ImportConfiguration.DEMO_ORG;
+import static com.settleguard.auth.AccountPrincipal.DEMO_ORGANIZATION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -61,16 +60,12 @@ class ReconciliationIntegrationTests {
     private int port;
 
     @BeforeAll
-    void start() {
-        byte[] random = new byte[32];
-        new SecureRandom().nextBytes(random);
-        token = HexFormat.of().formatHex(random);
-        context = Gate1ImportLauncher.start(0, Gate1ImportLauncher.port("SETTLEGUARD_TEST_DB_PORT", 5432),
-                Gate1ImportLauncher.required("SETTLEGUARD_TEST_DB_USER"),
-                Gate1ImportLauncher.required("SETTLEGUARD_TEST_DB_PASSWORD"), token);
+    void start() throws Exception {
+        context = AuthenticatedTestApp.start(AuthenticatedTestApp.newKey());
         jdbc = context.getBean(JdbcTemplate.class);
         json = context.getBean(JsonMapper.class);
         http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        token = AuthenticatedTestApp.operatorToken(context, http);
         port = context.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
     }
 
@@ -292,7 +287,7 @@ class ReconciliationIntegrationTests {
                     """);
             try {
                 var service = context.getBean(ReconciliationService.class);
-                var exception = assertThrows(RuntimeException.class, () -> service.run(DEMO_ORG, inputs.internal(),
+                var exception = assertThrows(RuntimeException.class, () -> service.run(DEMO_ORGANIZATION, inputs.internal(),
                         inputs.provider(), new ReportingWindow(Instant.parse(START), Instant.parse(END))));
                 assertEquals("23514", state(exception), exception.toString());
                 int resultTotal = count("SELECT count(*) FROM reconciliation_results");
@@ -380,7 +375,7 @@ class ReconciliationIntegrationTests {
         assertEquals(200, create(inputs).statusCode());
         assertEquals(1, runCount(inputs));
         assertEquals(1, resultCount(id));
-        System.out.println("Gate 1 restart: V3 history unchanged, persisted run and result HTTP 200, replay HTTP 200");
+        System.out.println("Authenticated restart: V3 history unchanged, persisted run and result HTTP 200, replay HTTP 200");
     }
 
     private java.util.Map<String, Object> v3History() {
