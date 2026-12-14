@@ -1,12 +1,14 @@
 package com.settleguarddev.imports;
 
 import com.settleguard.imports.ImportValidationException;
+import com.settleguard.reconciliation.ReconciliationFailure;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -47,13 +49,27 @@ class ImportProblems {
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     ResponseEntity<Map<String, Object>> mediaType(HttpServletRequest request) {
-        return response(415, body(request, 415, "UNSUPPORTED_MEDIA_TYPE", "Use a multipart/form-data request."));
+        String detail = isReconciliation(request) ? "Use an application/json request." : "Use a multipart/form-data request.";
+        return response(415, body(request, 415, "UNSUPPORTED_MEDIA_TYPE", detail));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<Map<String, Object>> malformedJson(HttpServletRequest request) {
+        return response(400, body(request, 400, "INVALID_REQUEST", "Supply a valid JSON request."));
+    }
+
+    @ExceptionHandler(ReconciliationFailure.class)
+    ResponseEntity<Map<String, Object>> reconciliation(ReconciliationFailure failure, HttpServletRequest request) {
+        int status = failure.code() == ReconciliationFailure.Code.WRONG_BATCH_TYPE ? 400 : 404;
+        return response(status, body(request, status, failure.code().name(), failure.getMessage()));
     }
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String, Object>> unexpected(Exception failure, HttpServletRequest request) {
-        var problem = body(request, 500, "IMPORT_FAILED", "The import request could not be completed.");
-        LOG.warn("Gate 1 import request failed traceId={} exceptionType={}",
+        boolean reconciliation = isReconciliation(request);
+        var problem = body(request, 500, reconciliation ? "RECONCILIATION_FAILED" : "IMPORT_FAILED",
+                reconciliation ? "The reconciliation request could not be completed." : "The import request could not be completed.");
+        LOG.warn("Gate 1 request failed traceId={} exceptionType={}",
                 problem.get("traceId"), failure.getClass().getSimpleName());
         return response(500, problem);
     }
@@ -70,14 +86,19 @@ class ImportProblems {
         fields.put("detail", detail);
         // Do not reflect arbitrary path segments submitted in an invalid request.
         String path = request.getRequestURI();
-        if (path.matches("/api/v1/imports/(internal|provider|[0-9a-fA-F-]{36})")) {
+        if (path.matches("/api/v1/imports/(internal|provider|[0-9a-fA-F-]{36})")
+                || path.matches("/api/v1/reconciliations(?:/[0-9a-fA-F-]{36}(?:/results)?)?")) {
             fields.put("instance", path);
         } else {
-            fields.put("instance", "/api/v1/imports");
+            fields.put("instance", isReconciliation(request) ? "/api/v1/reconciliations" : "/api/v1/imports");
         }
         fields.put("code", code);
         fields.put("traceId", UUID.randomUUID().toString());
         return fields;
+    }
+
+    private static boolean isReconciliation(HttpServletRequest request) {
+        return request.getRequestURI().startsWith("/api/v1/reconciliations");
     }
 
     static final class RequestFailure extends RuntimeException {

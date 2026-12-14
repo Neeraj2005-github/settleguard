@@ -45,7 +45,7 @@ The design is a modular monolith with packages by feature under `com.settleguard
 
 ## Current implementation status
 
-The SettleGuard backend provides atomic CSV imports with database-backed upload idempotency and an in-memory deterministic reconciliation engine. Temporary import endpoints are available through the loopback test launcher. Persistent reconciliation runs and HTTP endpoints, production authentication, investigations, and the frontend remain planned.
+The SettleGuard backend provides atomic CSV imports and deterministic reconciliation with persisted runs, evidence, and database-backed idempotency. Temporary import and reconciliation endpoints are available through the loopback test launcher. Production authentication, investigations, reports, and the frontend remain planned.
 
 ### CSV validation
 
@@ -155,9 +155,6 @@ $repeat = Invoke-WebRequest "$url/internal" -Headers $headers -Method Post -Form
 $statement = Invoke-WebRequest "$url/provider" -Headers $headers -Method Post -Form @{ file = $provider }
 $batch = $statement.Content | ConvertFrom-Json
 Invoke-RestMethod "$url/$($batch.id)" -Headers $headers
-Stop-Job $job
-Remove-Job $job
-Remove-Item Env:SETTLEGUARD_GATE1_TOKEN
 ~~~
 
 The API returns batch metadata and a Location header for both new uploads and replays. Missing or malformed multipart input returns 400, oversized uploads return 413, invalid CSV returns 422, and unknown batch IDs return 404. The fixture batches contain four rows each, including both provider PAY104 rows.
@@ -170,9 +167,43 @@ The in-memory v1 engine compares normalized internal and provider rows for a UTC
 
 Results are ordered by ASCII reference and include every eligible candidate UUID and source record number. The synthetic demo yields one MATCHED (0.00 INR), one AMOUNT_MISMATCH (-100.00 INR), one MISSING_EXTERNAL, and one DUPLICATE_REFERENCE with both provider PAY104 rows retained. That is four references and eight eligible source rows. A missing result indicates absence within the selected window.
 
-Hash-map grouping averages linear time in the input rows. Reference sorting adds O(K log K) for K distinct references, and out-of-order candidate lists are sorted by record number and UUID. Engine space is linear in eligible rows and distinct references. Reconciliation run storage and REST endpoints are planned for Feature 07. Run the engine tests alone with `& $maven -B -f backend/pom.xml "-Dtest=ReconciliationEngineTests" test` or use the full PostgreSQL build above.
+Hash-map grouping averages linear time in the input rows. Reference sorting adds O(K log K) for K distinct references, and out-of-order candidate lists are sorted by record number and UUID. Engine space is linear in eligible rows and distinct references. Run the engine tests alone with `& $maven -B -f backend/pom.xml "-Dtest=ReconciliationEngineTests" test` or use the full PostgreSQL build above.
 
 Feature 06 passed 79 tests, including 21 engine tests and the 58 existing tests. The engine suite exercised the PAY101–PAY104 fixtures and a generated input of 10,000 rows per source.
+
+### Run reconciliation through Gate 1
+
+Use the same loopback launcher, bearer headers, and fixture upload responses from the import example. Run these requests **before stopping the launcher**. The reconciliation endpoint takes two batch IDs and a start-inclusive/end-exclusive window. The server chooses rule version v1.
+
+~~~powershell
+$runUrl = 'http://127.0.0.1:8081/api/v1/reconciliations'
+$input = @{
+    internalBatchId = ($first.Content | ConvertFrom-Json).id
+    providerBatchId = ($statement.Content | ConvertFrom-Json).id
+    windowStart = '2026-12-14T00:00:00Z'
+    windowEnd = '2026-12-15T00:00:00Z'
+} | ConvertTo-Json
+$created = Invoke-WebRequest $runUrl -Headers $headers -Method Post -ContentType 'application/json' -Body $input
+$run = $created.Content | ConvertFrom-Json
+Invoke-RestMethod "$runUrl/$($run.id)" -Headers $headers
+Invoke-RestMethod "$runUrl/$($run.id)/results?page=0&size=2" -Headers $headers
+Invoke-RestMethod "$runUrl/$($run.id)/results?category=AMOUNT_MISMATCH" -Headers $headers
+$replay = Invoke-WebRequest $runUrl -Headers $headers -Method Post -ContentType 'application/json' -Body $input
+~~~
+
+Flyway V3 adds `reconciliation_runs` and `reconciliation_results`. For a new run, scoped source rows are read and compared before the write transaction. The unique run key controls the claim. Results and completion commit together, and a failure rolls back the entire run. Identical requests return the original completed run with HTTP 200 after the initial 201. A concurrent replay can wait for that commit while its own result computation is discarded.
+
+The read endpoints expose completed summaries and immutable results. Result pages are zero-based, default to 25, and accept at most 100. The optional `category` filter uses the approved enum values. Both filtered and unfiltered results sort by ordinal, and a page beyond the last one is empty. The regular executable JAR has no reconciliation or import HTTP routes.
+
+Feature 07 verification passed all 86 tests, including seven new PostgreSQL integration tests. The signature demo returned HTTP 201 for the first run and 200 for the replay, with one run and four stored results. See the [development log](docs/development-log.md) for the race, rollback, pagination and restart checks.
+
+When finished, run:
+
+~~~powershell
+Stop-Job $job
+Remove-Job $job
+Remove-Item Env:SETTLEGUARD_GATE1_TOKEN
+~~~
 
 ## Project documentation
 
@@ -187,3 +218,4 @@ Feature 06 passed 79 tests, including 21 engine tests and the 58 existing tests.
 - [CSV validation study notes](docs/learning/04-csv-import-validation.md)
 - [Import persistence study notes](docs/learning/05-import-persistence-idempotency.md)
 - [Reconciliation engine study notes](docs/learning/06-reconciliation-engine.md)
+- [Reconciliation persistence and API study notes](docs/learning/07-reconciliation-persistence-apis.md)

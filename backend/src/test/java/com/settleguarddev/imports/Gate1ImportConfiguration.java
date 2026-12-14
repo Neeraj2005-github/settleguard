@@ -18,9 +18,9 @@ import java.util.Collections;
 import java.util.UUID;
 
 @Configuration(proxyBeanMethods = false)
-@Import({ImportController.class, ImportProblems.class})
+@Import({ImportController.class, ReconciliationController.class, ImportProblems.class})
 class Gate1ImportConfiguration {
-    static final String ACTOR_ATTRIBUTE = Gate1ImportConfiguration.class.getName() + ".actor";
+    static final String ACTOR_ATTRIBUTE = "com.settleguarddev.imports.Gate1ImportConfiguration.actor";
     static final UUID DEMO_ORG = UUID.fromString("00000000-0000-4000-8000-000000000001");
     private static final Actor DEMO_ACTOR = new Actor("gate1-demo-operator", DEMO_ORG);
     private static final String BASE = "/api/v1/imports/";
@@ -41,7 +41,9 @@ class Gate1ImportConfiguration {
                     && (path.equals(BASE + "internal") || path.equals(BASE + "provider"));
             boolean lookup = "GET".equals(method) && path.startsWith(BASE)
                     && path.length() > BASE.length() && path.indexOf('/', BASE.length()) < 0;
-            if (!upload && !lookup) {
+            boolean reconciliation = "POST".equals(method) && path.equals("/api/v1/reconciliations")
+                    || "GET".equals(method) && path.matches("/api/v1/reconciliations/[^/]+(?:/results)?");
+            if (!upload && !lookup && !reconciliation) {
                 send(result, http, json, 404, "NOT_FOUND", "Route not found.");
                 return;
             }

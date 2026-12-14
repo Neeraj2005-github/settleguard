@@ -106,3 +106,24 @@
 - The two existing synthetic fixtures produced four internal rows, four provider rows and four results. PAY101 matched with delta 0.00. PAY102 had an amount mismatch with delta -100.00. PAY103 had no eligible provider record. PAY104 retained both provider UUIDs and row numbers under `DUPLICATE_EXTERNAL_REFERENCE`, without a pair comparison.
 - Ran `mvn -B -ntp -f backend/pom.xml clean verify` on Maven 3.9.11, Java 21.0.6 and isolated PostgreSQL 17.4. **79 tests passed, 0 failures, 0 errors, 0 skipped.** This included 21 reconciliation unit cases, 49 CSV unit cases, 2 foundation integration cases and 7 import integration cases. The engine tests included 10,000 generated rows per source. The temporary PostgreSQL instance was stopped after verification.
 - Added [reconciliation study notes](learning/06-reconciliation-engine.md). Batch retrieval and ownership checks, run creation and idempotency, result persistence, and reconciliation APIs remain for Feature 07. No performance benchmark was run.
+
+## Feature 07 — Reconciliation persistence and REST APIs
+
+**Status:** Complete. The persisted API, PostgreSQL concurrency and failure recovery, and restart checks passed.
+
+### Implementation
+
+- Verified Feature 06 commit `30686ff`, a clean starting worktree, and the prior 79-test reports. Reviewed the committed import transaction, Gate 1 checks, reconciliation engine, and contracts.
+- Flyway V3 adds `reconciliation_runs` and `reconciliation_results`. Typed batch foreign keys enforce organization and source type. Unique keys cover the complete run identity and one reference and ordinal per run. Pair amount columns are nullable only for non-pairs, with a check on provider minus internal. JSONB stores ordered candidate UUIDs and row numbers, status evidence, counts, mismatch codes and the explanation.
+- Scoped source readers fetch only eligible rows from immutable batches. The unchanged engine runs outside the write transaction. A separate READ COMMITTED transaction claims the run, writes all JPA result rows, and stamps completion. A competing request can compute the same result, waits on the unique key, and reads the completed winner in a new statement. A failure rolls back the claim and all results.
+- Completed summaries aggregate counts from the result table. Scoped pages use database counts and ordinal ordering. The run API represents completion with `completedAt` as specified in the contract. Reconciliation POST, run GET, and results GET share the existing test-only bearer gate and Problem Details adapter.
+- Added [reconciliation persistence and API study notes](learning/07-reconciliation-persistence-apis.md), including the request flow and PostgreSQL concurrency behavior.
+
+### Verification
+
+- Ran `mvn -B -ntp -f backend/pom.xml clean verify` with Maven 3.9.11, Java 21.0.6 and dedicated PostgreSQL 17.4 databases. All **86 tests passed**, with zero failures, errors or skips. This included 49 CSV unit tests, 21 engine unit tests, 2 foundation integration tests, 7 import integration tests, and 7 persisted reconciliation integration tests. Hibernate validated the V3 mappings.
+- The signature demo returned HTTP 201 for the first run and 200 for its identical replay, run retrieval, category-filtered results and paginated results. PostgreSQL contained one run with four result rows. PAY101 matched at 0.00 INR, PAY102 differed by -100.00 INR, PAY103 had no eligible provider candidate, and PAY104 had both provider UUIDs and record numbers in JSONB. Counts contained one of each outcome and zero for the other four categories.
+- The concurrent test observed one request waiting inside a result trigger and the other waiting on the unique run key. The two returned 201 and 200 with the same run ID, and PostgreSQL contained one completed run and one result for that fixture.
+- A test trigger confirmed the unfinished claim and the first result existed before rejecting the second with SQLSTATE 23514. HTTP returned a sanitized 500 and PostgreSQL showed zero newly committed runs or results. Retrying the same request returned 201 with one run and two results.
+- Restarted the test launcher against the same database. The completed run and page were still retrievable with HTTP 200, replays returned the same run, and V3 history was unchanged. Ran the packaged JAR twice and checked Actuator health, inspected JAR entries, and confirmed HTTP 404 for all six import/reconciliation routes. The V3 history row retained its rank, checksum and installation timestamp.
+- Existing migrations, engine, and handoff were unchanged. Reconciliation runs synchronously and writes results as individual JPA inserts. Only the isolated Gate 1 launcher exposes the API until Feature 08 adds authentication.
