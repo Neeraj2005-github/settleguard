@@ -53,10 +53,20 @@ The design is a modular monolith with packages by feature under `com.settleguard
 | --- | --- |
 | `backend/` | Spring Boot scaffold awaiting SettleGuard migration |
 | `frontend/` | Placeholder for React |
-| `docs/` | Authoritative [project handoff](docs/SettleGuard_Master_Project_Handoff.md) and future design documents |
+| `docs/` | Project handoff, implementation contracts and development log |
 | `tests/` | Placeholder for cross-component tests |
 | `infra/` | Empty placeholder; no container or deployment setup is planned for the MVP |
 | `.github/workflows/` | Placeholder for future CI |
 | `AGENTS.md` | Development and manual commit rules |
 
 Development will use local PostgreSQL. The Java 21 toolchain, Maven, database setup, build, and startup must be verified in a later authorized milestone. Do not use real financial records or credentials in this repository.
+
+## Project documentation
+
+- [Project handoff](docs/SettleGuard_Master_Project_Handoff.md)
+- [Requirements and architecture](docs/requirements.md)
+- [Security model](docs/security-model.md)
+- [CSV and reconciliation contract](docs/data-contract.md)
+- [Database design](docs/database-design.md)
+- [API contract](docs/api-contract.md)
+- [Development log](docs/development-log.md)

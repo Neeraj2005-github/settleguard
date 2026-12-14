@@ -34,3 +34,13 @@
 - PostgreSQL database existence, credentials, login, application startup, tests, and Flyway migration have not been verified.
 - `backend/pom.xml`, `application.yml`, and Java source/test files still use EventRelay names and are reserved for a later authorized milestone.
 - No application behavior or performance was tested in Feature 01.
+
+## Feature 02 — Architecture and technical contracts
+
+- Wrote the requirements, security, data, database and API contracts. Linked them from the README. The original handoff remains the product source; the contracts settle choices it left open.
+- Chose byte-exact, organization-and-source scoped upload identity; atomic rejection of invalid files; and one result per canonical reference. `INVALID_RECORD` is reserved and has zero v1 results. Use `DUPLICATE_EXTERNAL_REFERENCE` as a rule under `DUPLICATE_REFERENCE`, and `AMBIGUOUS` for repeats on both sides. Amount mismatch takes precedence when both amount and status differ, with both differences recorded.
+- Reuse an identical completed run and keep prior results immutable. Documented ordered evidence, UTC reporting windows and the PAY101–PAY104 fixture.
+- Use separate ADMIN and OPERATOR responsibilities, offline ADMIN bootstrap, JWT, BCrypt, and a temporary test-source-only Gate 1 launcher. The public registration sketch is replaced by explicit ADMIN provisioning.
+- Cases open explicitly. Case edits and notes use the parent version and append one audit event in the same transaction. The API wraps failures in Problem Details.
+- Documentation checks confirmed all five contracts, seven README documentation links, five Mermaid blocks, all 19 endpoint/role pairs and all eight demo category counts. Git scope checks found only the seven documentation paths changed and no backend or handoff diff.
+- Pending implementation: establish the Java/Maven shell setup and dedicated PostgreSQL database, migrate the copied backend scaffold, confirm dependency resolution, and verify the first Flyway migration. Later milestones must prove the concurrent transaction and authorization behaviors against real PostgreSQL. This milestone does not produce application test or benchmark results.
