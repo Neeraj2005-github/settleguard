@@ -45,7 +45,7 @@ The design is a modular monolith with packages by feature under `com.settleguard
 
 ## Current implementation status
 
-The SettleGuard backend provides a Spring Boot executable JAR, PostgreSQL connectivity, a local Actuator health endpoint, and atomic CSV imports with database-backed upload idempotency. Temporary import endpoints are available through the loopback test launcher. Reconciliation, production authentication, investigations, and the frontend remain planned.
+The SettleGuard backend provides atomic CSV imports with database-backed upload idempotency and an in-memory deterministic reconciliation engine. Temporary import endpoints are available through the loopback test launcher. Persistent reconciliation runs and HTTP endpoints, production authentication, investigations, and the frontend remain planned.
 
 ### CSV validation
 
@@ -164,6 +164,16 @@ The API returns batch metadata and a Location header for both new uploads and re
 
 Feature 05 verification passed all 58 tests on PostgreSQL 17.4. The Maven test launcher returned 401 anonymously and 200 for the authorized provider batch lookup. See the [development log](docs/development-log.md) for the concurrency, rollback and restart results.
 
+## Deterministic reconciliation
+
+The in-memory v1 engine compares normalized internal and provider rows for a UTC window with an inclusive start and exclusive end. It groups by canonical reference and applies this precedence: ambiguous on both sides, duplicate on one side, missing internal, missing provider, amount mismatch, status mismatch, then matched. Only a unique pair gets a gross INR comparison and a signed provider-minus-internal delta. If both amount and status differ, evidence preserves both differences under AMOUNT_MISMATCH.
+
+Results are ordered by ASCII reference and include every eligible candidate UUID and source record number. The synthetic demo yields one MATCHED (0.00 INR), one AMOUNT_MISMATCH (-100.00 INR), one MISSING_EXTERNAL, and one DUPLICATE_REFERENCE with both provider PAY104 rows retained. That is four references and eight eligible source rows. A missing result indicates absence within the selected window.
+
+Hash-map grouping averages linear time in the input rows. Reference sorting adds O(K log K) for K distinct references, and out-of-order candidate lists are sorted by record number and UUID. Engine space is linear in eligible rows and distinct references. Reconciliation run storage and REST endpoints are planned for Feature 07. Run the engine tests alone with `& $maven -B -f backend/pom.xml "-Dtest=ReconciliationEngineTests" test` or use the full PostgreSQL build above.
+
+Feature 06 passed 79 tests, including 21 engine tests and the 58 existing tests. The engine suite exercised the PAY101–PAY104 fixtures and a generated input of 10,000 rows per source.
+
 ## Project documentation
 
 - [Project handoff](docs/SettleGuard_Master_Project_Handoff.md)
@@ -176,3 +186,4 @@ Feature 05 verification passed all 58 tests on PostgreSQL 17.4. The Maven test l
 - [Backend foundation study notes](docs/learning/03-backend-foundation.md)
 - [CSV validation study notes](docs/learning/04-csv-import-validation.md)
 - [Import persistence study notes](docs/learning/05-import-persistence-idempotency.md)
+- [Reconciliation engine study notes](docs/learning/06-reconciliation-engine.md)
