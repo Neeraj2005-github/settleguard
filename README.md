@@ -45,7 +45,7 @@ The design is a modular monolith with packages by feature under `com.settleguard
 
 ## Current implementation status
 
-The SettleGuard backend provides a Spring Boot executable JAR, PostgreSQL connectivity, the first Flyway migration, a local Actuator health endpoint, and a standalone CSV validation and normalization module. Import persistence and upload endpoints, reconciliation, authentication, investigations, and the frontend remain planned.
+The SettleGuard backend provides a Spring Boot executable JAR, PostgreSQL connectivity, a local Actuator health endpoint, and atomic CSV imports with database-backed upload idempotency. Temporary import endpoints are available through the loopback test launcher. Reconciliation, production authentication, investigations, and the frontend remain planned.
 
 ### CSV validation
 
@@ -119,9 +119,50 @@ if ($LASTEXITCODE -ne 0) { throw 'Backend verification failed.' }
 
 In a second shell, run `Invoke-RestMethod http://127.0.0.1:8080/actuator/health`. A healthy app returns `{"status":"UP"}`. Stop it with Ctrl+C when finished and close the credential-bearing shell. Keep credentials out of shell history and repository files.
 
-The application connects to `settleguard`. Tests require the separate `settleguard_test` database and use a random HTTP port. Both database ports default to 5432. Flyway applies V1 on the first startup, creates one demo organization, and validates the existing history on subsequent starts. Hibernate uses schema validation. This milestone has no JPA entity mappings, so the integration test also checks the table, seed, named constraints and migration history directly in PostgreSQL.
+The application connects to `settleguard`. Tests require the separate `settleguard_test` database and use random HTTP ports. Both database ports default to 5432. Flyway applies pending migrations and validates its history on each startup. Hibernate validates the import entity mappings against the migrated schema. The integration tests use the owner of the dedicated test database to create and remove test-only triggers.
 
 To run only the CSV unit tests without PostgreSQL, use `& $maven -B -f backend/pom.xml "-Dtest=CsvImportParserTests" test`. Run the full verification command above for the CSV tests and PostgreSQL foundation tests together. Feature 04 verification passed all 49 CSV tests and 2 PostgreSQL foundation tests. See the [development log](docs/development-log.md) for the command and test environment.
+
+## Try the import API on loopback
+
+Flyway V2 creates `import_batches`, `internal_transactions`, and `provider_statement_rows`. A committed batch includes all source rows and their original decoded fields. If any insert fails, PostgreSQL rolls back the batch and its rows together. Uploading identical bytes in the same organization and source scope returns the original batch and metadata.
+
+The temporary launcher and HTTP routes are in test sources. The regular executable JAR has no import routes. The launcher uses `settleguard_test`, binds to `127.0.0.1:8081` by default, and requires a fresh bearer token. Set the test database credentials as above. Generate the token without printing it, then start the launcher in a job that inherits the environment.
+
+~~~powershell
+$secret = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($secret) } finally { $rng.Dispose() }
+$env:SETTLEGUARD_GATE1_TOKEN = [BitConverter]::ToString($secret).Replace('-', '')
+$repo = (Get-Location).Path
+$job = Start-Job -ScriptBlock {
+    param($root, $mvn)
+    Set-Location $root
+    & $mvn -B -f backend/pom.xml test-compile spring-boot:test-run "-Dspring-boot.run.main-class=com.settleguarddev.imports.Gate1ImportLauncher"
+} -ArgumentList $repo, $maven
+# Use Receive-Job $job to check startup.
+~~~
+
+In the same PowerShell 7 session, use `-Form` to send the synthetic fixtures. A fresh database returns HTTP 201 for the first upload of each file and HTTP 200 for the replay.
+
+~~~powershell
+$url = 'http://127.0.0.1:8081/api/v1/imports'
+$headers = @{ Authorization = "Bearer $env:SETTLEGUARD_GATE1_TOKEN" }
+$internal = Get-Item backend/src/test/resources/imports/internal-payments.csv
+$provider = Get-Item backend/src/test/resources/imports/provider-settlements.csv
+$first = Invoke-WebRequest "$url/internal" -Headers $headers -Method Post -Form @{ file = $internal }
+$repeat = Invoke-WebRequest "$url/internal" -Headers $headers -Method Post -Form @{ file = $internal }
+$statement = Invoke-WebRequest "$url/provider" -Headers $headers -Method Post -Form @{ file = $provider }
+$batch = $statement.Content | ConvertFrom-Json
+Invoke-RestMethod "$url/$($batch.id)" -Headers $headers
+Stop-Job $job
+Remove-Job $job
+Remove-Item Env:SETTLEGUARD_GATE1_TOKEN
+~~~
+
+The API returns batch metadata and a Location header for both new uploads and replays. Missing or malformed multipart input returns 400, oversized uploads return 413, invalid CSV returns 422, and unknown batch IDs return 404. The fixture batches contain four rows each, including both provider PAY104 rows.
+
+Feature 05 verification passed all 58 tests on PostgreSQL 17.4. The Maven test launcher returned 401 anonymously and 200 for the authorized provider batch lookup. See the [development log](docs/development-log.md) for the concurrency, rollback and restart results.
 
 ## Project documentation
 
@@ -134,3 +175,4 @@ To run only the CSV unit tests without PostgreSQL, use `& $maven -B -f backend/p
 - [Development log](docs/development-log.md)
 - [Backend foundation study notes](docs/learning/03-backend-foundation.md)
 - [CSV validation study notes](docs/learning/04-csv-import-validation.md)
+- [Import persistence study notes](docs/learning/05-import-persistence-idempotency.md)

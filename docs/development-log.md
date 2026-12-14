@@ -76,3 +76,22 @@
 - Added two synthetic PAY101–PAY104 fixtures. Tests retained four internal and four provider records, including both PAY104 provider rows at source records 4 and 5.
 - Executed Maven 3.9.11 on Java 21.0.6 with `mvn -B -ntp -f backend/pom.xml verify dependency:tree "-Dincludes=org.apache.commons:commons-csv,commons-codec:commons-codec,commons-io:commons-io"`. The build passed 49 CSV tests and 2 foundation tests with 0 failures, 0 errors and 0 skipped. The foundation tests used a dedicated `settleguard_test` database on an isolated PostgreSQL 17.4 instance, which was stopped after the run.
 - Added the [CSV validation study notes](learning/04-csv-import-validation.md). The parser buffers one bounded file in memory. Transactional persistence, upload endpoints and database-backed idempotency remain future work.
+
+## Feature 05 — Atomic import persistence and idempotency
+
+### Implementation
+
+- Flyway V2 adds `import_batches`, `internal_transactions`, and `provider_statement_rows`. The batch fingerprint key covers organization, source type and SHA-256. A typed composite foreign key enforces organization and source consistency. Each source table has a unique batch and record-number key and an organization/batch/timestamp index. Business references may repeat.
+- Added JPA entity mappings, an organization-scoped batch repository, and source-row stores. The parser remains outside the write transaction. The separate transactional writer shares the connection between the PostgreSQL claim statement and JPA inserts. JSONB retains decoded fields and `NUMERIC(19,2)` preserves exact money.
+- The claim uses `ON CONFLICT ON CONSTRAINT uq_import_batches_fingerprint DO NOTHING RETURNING id`. A losing transaction queries again under READ COMMITTED to read the original committed metadata. Rejected attempts are not stored as batches. The JPA write path uses individual inserts.
+- Multipart POST routes and the GET batch route are isolated in the test-source Gate 1 launcher, bound to loopback with a per-launch bearer token and a server-selected actor and organization. The packaged application exposes no import routes. Unexpected failures return sanitized Problem Details without uploaded data or database messages.
+- Documented PowerShell usage and SQL prerequisites in the README, with a [code walkthrough and interview questions](learning/05-import-persistence-idempotency.md).
+
+### Verification
+
+- Ran Maven 3.9.11 on Java 21.0.6 against dedicated isolated PostgreSQL 17.4 databases. `mvn -B -ntp -f backend/pom.xml clean verify` passed 58 tests: 49 CSV unit tests, 2 foundation tests, and 7 import integration tests. No failures, errors, or skips.
+- The PAY101–PAY104 demo returned 201 for both uploads, 200 for both replays and the provider metadata read, and 422 for an invalid CSV. Each replay returned its original batch ID. Queries showed exactly four internal and four provider rows across the fixture batches, including two provider PAY104 rows.
+- PostgreSQL reported the first upload waiting at a test-only advisory lock and its competitor waiting on the fingerprint insert. The two HTTP responses were 201 and 200 with the same batch ID. Committed state contained one batch and one source row for the concurrency fixture.
+- A test-only trigger observed the first source row and rejected the second with SQLSTATE 23514. The HTTP request returned a generic 500 and committed state contained zero matching batches and rows. The same bytes returned 201 after the trigger was removed, with one batch and two rows.
+- The packaged JAR excluded the Gate 1 classes. Two healthy packaged starts returned 404 for all three anonymous import routes. V2 retained the same successful history row, installation timestamp, and checksum on restart.
+- Ran the documented `test-compile spring-boot:test-run` command with the Gate 1 main class. The launcher returned 401 without a bearer token and 200 for the demo provider batch with the token. The response contained a four-row batch. During the rollback verification, the application logged a trace ID and exception type without the SQL error text.
