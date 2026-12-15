@@ -162,6 +162,26 @@
 - The initial run exposed shared test fixture state. The rollback test added a second window for the existing reconciliation test's batches. Isolated that test with the approved UTF-8 BOM form and reran successfully.
 - PAY102 case creation returned 201 and replay returned 200 with the original case. Assignment and review returned 200, adding a note returned 201, and resolve, reopen and return to review returned 200. The final case was IN_REVIEW at version 6 with seven audit events. An invalid transition and stale version returned 409, an anonymous call returned 401, and ADMIN access was denied with 403. PostgreSQL and API reads confirmed the original result still had delta -100.00 INR and selected source values were unchanged.
 - Test-only database constraints forced audit failure for creation, patch and note, and forced a separate note insert failure. The API returned sanitized 500 responses, failed work left no new audit or note rows, and the case version stayed unchanged. The successful retry advanced the case and appended its matching event.
+
+## Feature 10 — Investigation concurrency and audit integrity
+
+Verified Feature 09 at `fb3ae72` and its 102 passing reports. Existing PATCH flushes its Hibernate `@Version` update before appending audit. The note path uses a scoped, version-qualified bulk update, clears the persistence context, reloads the parent, and records the refreshed version. Both paths keep case, note and audit writes in one transaction. No isolation, migration, or security policy changes were needed.
+
+A standalone MVC regression reproduced a commit wrapper with a nested optimistic-lock exception returning 500. The shared problem handler now finds nested optimistic conflicts and returns 409 STALE_VERSION. The regression also checks that an unrelated wrapped commit failure stays a sanitized 500.
+
+The concurrent integration tests use separate JWT sessions and HTTP requests. A separate PostgreSQL transaction holds a row lock until both version-qualified UPDATE statements are observed waiting. Creation uses a test-only audit-table lock to hold a winner while the other request contends on the database uniqueness key. PostgreSQL reported READ COMMITTED. The tests assert committed state, winning actor, note identity, no extra audit event, and a deliberate retry using the refreshed case version.
+
+### Verification
+
+- Ran `mvn -B -ntp -f backend/pom.xml -Dtest=InvestigationConcurrencyTests test` in five separate Maven executions. Each passed all nine integration cases with zero failures, errors or skips on isolated PostgreSQL 17.4.
+- Then ran `mvn -B -ntp -f backend/pom.xml verify` with Java 21 and Maven 3.9.11. The full build succeeded with **113 tests**: 76 unit and 37 PostgreSQL integration tests, with zero failures, errors or skips. All 102 previous tests passed, including authentication, token invalidation, imports, reconciliation and Feature 09 rollback cases. The isolated database server stopped after verification.
+- Competing resolutions, assignments, notes, assignment and review, note and review, and note and assignment each committed exactly one new version and one corresponding audit event. The losing request returned `409 STALE_VERSION`. Concurrent opening returned 201 and 200 for the same case and left one version-0 event.
+- In the two-operator PAY102 demonstration, both operators read version 1. Resolving returned HTTP 200 and 409, and the case reached version 2. A note after reload returned 201 at version 3. Reopening returned 200 at version 4. The case had one note and five audit events, the original source rows and reconciliation result were unchanged, and the difference remained -100.00 INR.
+- Forced audit constraint failures after an assignment and a note attempt restored the previous committed state and version. Retrying with that version succeeded. The tests also checked audit actors, snapshots, stable version-ordered pages, unique case versions and authenticated organization scope.
+- The isolated MVC regression (`mvn -B -ntp -f backend/pom.xml -Dtest=InvestigationConflictMappingTests surefire:test`) returned 500 before the fix when given a simulated commit exception with a nested optimistic-lock cause. Both MVC tests passed in the full build after the fix. The PostgreSQL races independently exercised database-detected stale updates at flush or during the explicit note update.
+- Audit is append-only through the application. Privileged PostgreSQL users can edit its tables. These runs verify correctness for the exercised pairs of competing requests.
+
+See the [concurrency and audit study notes](learning/10-concurrency-optimistic-locking-audit.md).
 ### Verification
 
 - Ran `mvn -B -ntp -f backend/pom.xml test-compile` and the full `mvn -B -ntp -f backend/pom.xml verify` suite with Java 21 and a fresh isolated PostgreSQL 17.4 database. Flyway applied V5 and Hibernate validated the mappings. The final suite reported 102 tests with zero failures, errors, or skips, retaining all 96 previous tests.

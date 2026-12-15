@@ -253,6 +253,10 @@ The example assumes a new case. For an existing case, fetch its current state be
 
 Feature 09 passed 102 tests against isolated PostgreSQL 17.4. The PAY102 demo finished at version 6 with seven audit events, while the underlying reconciliation difference stayed at -100.00 INR. See the [development log](docs/development-log.md) for the rollback checks.
 
+If two operators submit changes at the same case version, the database allows only one mutation to commit. A stale request returns `409 STALE_VERSION`. Reload the case and review the winner's change before choosing whether to retry. Notes use the same version contract as status and assignment updates. A successful mutation records one audit event at its new version, and a failed mutation leaves the prior version and history intact.
+
+Feature 10 passed nine PostgreSQL tests in each of five independent runs, then passed all 113 tests in the full build. The tests covered competing resolutions, assignments, notes, and mixed edits. Concurrent opening returned 201 and 200 for the same case. The PAY102 demo ended at version 4 with one note, five audit events, and the original -100.00 INR difference. The error handler now also returns 409 when a transaction wrapper contains an optimistic-lock failure. Audit history is append-only through the application. Privileged PostgreSQL users can edit the tables. [Feature 10 verification](docs/development-log.md#feature-10--investigation-concurrency-and-audit-integrity)
+
 Close the client and server PowerShell sessions when finished. Login throttling is bounded and local to one process, so restarting the app clears its counters. There is no token refresh, browser cookie authentication, or public registration. Use TLS and managed secrets before any non-loopback deployment. This prototype has no production security or compliance certification.
 
 ## Project documentation
@@ -271,3 +275,4 @@ Close the client and server PowerShell sessions when finished. Login throttling 
 - [Reconciliation persistence and API study notes](docs/learning/07-reconciliation-persistence-apis.md)
 - [Authentication and authorization study notes](docs/learning/08-authentication-authorization.md)
 - [Investigation case management study notes](docs/learning/09-investigation-case-management.md)
+- [Concurrency, optimistic locking, and audit study notes](docs/learning/10-concurrency-optimistic-locking-audit.md)

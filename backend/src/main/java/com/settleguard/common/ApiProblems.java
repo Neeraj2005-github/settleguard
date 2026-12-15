@@ -72,6 +72,13 @@ public class ApiProblems {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String, Object>> unexpected(Exception failure, HttpServletRequest request) {
+        // Spring MVC can select this handler for an outer transaction exception
+        // before it looks at the optimistic locking failure nested inside.
+        for (Throwable cause = failure.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof OptimisticLockException || cause instanceof OptimisticLockingFailureException) {
+                return staleVersion(request);
+            }
+        }
         boolean reconciliation = isReconciliation(request);
         String code = reconciliation ? "RECONCILIATION_FAILED" : isImport(request) ? "IMPORT_FAILED" : "REQUEST_FAILED";
         var problem = body(request, 500, code, "The request could not be completed.");
