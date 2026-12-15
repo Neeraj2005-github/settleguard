@@ -83,7 +83,8 @@ class ApiSecurity {
                         .requestMatchers(HttpMethod.POST, "/api/v1/imports/internal", "/api/v1/imports/provider",
                                 "/api/v1/reconciliations").hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.GET, "/api/v1/imports/{id}", "/api/v1/reconciliations/{id}",
-                                "/api/v1/reconciliations/{id}/results").hasRole("OPERATOR")
+                                "/api/v1/reconciliations/{id}/results", "/api/v1/reports/reconciliations/{id}.csv")
+                                .hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.POST, "/api/v1/investigations", "/api/v1/investigations/{id}/notes")
                                 .hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/investigations/{id}").hasRole("OPERATOR")

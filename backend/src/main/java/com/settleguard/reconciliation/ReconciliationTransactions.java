@@ -42,6 +42,16 @@ class ReconciliationTransactions {
     }
 
     @Transactional(readOnly = true)
+    public List<ReconciliationViews.ReportRow> reportRows(UUID organizationId, UUID id) {
+        requireRun(organizationId, id);
+        return results.reportRows(organizationId, id).stream()
+                .map(row -> new ReconciliationViews.ReportRow(row.getOrdinal(), row.getReference(), row.getCategory(),
+                        row.getRuleCode(), row.getExpectedAmount(), row.getActualAmount(), row.getAmountDelta(),
+                        row.getExpectedStatus(), row.getActualStatus()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public ReconciliationViews.Page page(UUID organizationId, UUID id, ReconciliationCategory category, int page, int size) {
         requireRun(organizationId, id);
         long total = category == null ? results.countByOrganizationIdAndRunId(organizationId, id)

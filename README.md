@@ -6,7 +6,7 @@ SettleGuard is a planned full-stack portfolio project for investigating differen
 
 Internal records and provider statements can differ because of missing rows, duplicate references, amount or status differences, and reporting delays. A simple comparison can hide ambiguity and leave little evidence for an operator. A missing statement row within a selected window is a reporting discrepancy, not proof that money was lost.
 
-The planned application will import and validate two CSV datasets, normalize records, and reconcile unique references using deterministic rules. Duplicate and ambiguous references will be isolated instead of guessed. Stored results will include source-row evidence and rule identifiers. Authorized operators will investigate exceptions with notes, resolutions, concurrency protection, and an audit trail. Imports and reconciliation reruns will have defined idempotency behavior.
+The backend imports and validates two CSV datasets, normalizes records, and reconciles unique references using deterministic rules. Duplicate and ambiguous references produce explicit findings. Stored results include source-row evidence and rule identifiers. Authorized operators can investigate exceptions with notes, resolutions, concurrency protection, and an audit trail. Exact import replays and identical reconciliation reruns reuse existing records.
 
 The MVP uses one demo organization, one synthetic provider, INR, and a documented gross-amount comparison contract. Only synthetic financial data may be used. There are no real payment, bank, refund, or fund-movement integrations.
 
@@ -45,7 +45,7 @@ The design is a modular monolith with packages by feature under `com.settleguard
 
 ## Current implementation status
 
-The SettleGuard backend provides JWT authentication, atomic CSV imports, deterministic reconciliation, and operator investigation cases with versioned notes and audit history. Reports and the frontend remain planned.
+The SettleGuard backend provides JWT authentication, atomic CSV imports, deterministic reconciliation, operator investigation cases with versioned notes and audit history, and scoped CSV report downloads. The React frontend is the next planned milestone.
 
 ### CSV validation
 
@@ -257,6 +257,32 @@ If two operators submit changes at the same case version, the database allows on
 
 Feature 10 passed nine PostgreSQL tests in each of five independent runs, then passed all 113 tests in the full build. The tests covered competing resolutions, assignments, notes, and mixed edits. Concurrent opening returned 201 and 200 for the same case. The PAY102 demo ended at version 4 with one note, five audit events, and the original -100.00 INR difference. The error handler now also returns 409 when a transaction wrapper contains an optimistic-lock failure. Audit history is append-only through the application. Privileged PostgreSQL users can edit the tables. [Feature 10 verification](docs/development-log.md#feature-10--investigation-concurrency-and-audit-integrity)
 
+## Download a reconciliation report
+
+With the OPERATOR bearer headers and completed `$run` from the walkthrough, save the UTF-8 CSV using the run ID:
+
+~~~powershell
+$report = Join-Path ([IO.Path]::GetTempPath()) "reconciliation-$($run.id).csv"
+Invoke-WebRequest -Uri "$api/reports/reconciliations/$($run.id).csv" -Headers $headers -OutFile $report
+Import-Csv -LiteralPath $report -Encoding UTF8
+~~~
+
+HTTP 200 returns an attachment named `reconciliation-<run-uuid>.csv` with `Cache-Control: no-store`. Authentication failures return 401, ADMIN accounts receive 403, and unknown, incomplete or inaccessible runs return `404 RUN_NOT_FOUND`. The report accepts zero filters or pagination parameters. Empty completed runs return a header-only CSV.
+
+~~~csv
+ordinal,reference,category,rule_code,expected_amount,actual_amount,amount_delta,expected_status,actual_status
+1,PAY101,MATCHED,EXACT_AGREEMENT,1000.00,1000.00,0.00,SETTLED,SETTLED
+2,PAY102,AMOUNT_MISMATCH,GROSS_AMOUNT_DIFFERS,2500.00,2400.00,-100.00,SETTLED,SETTLED
+3,PAY103,MISSING_EXTERNAL,NO_PROVIDER_IN_WINDOW,,,,,
+4,PAY104,DUPLICATE_REFERENCE,DUPLICATE_EXTERNAL_REFERENCE,,,,,
+~~~
+
+`ordinal` is the stored 1-based order. `reference` is the canonical business reference. `category` and `rule_code` identify the persisted finding. For unique pairs, the amount columns contain internal gross, provider gross, and provider minus internal in INR. The status columns contain the expected and actual provider status. Non-pairs have five empty comparison cells. Candidate IDs and source record numbers are available through the paginated JSON results endpoint.
+
+The application reads only the report fields for the completed, scoped run and buffers the file before sending success. The existing import limits cap one report at 20,000 references. Memory scales with the row count and concurrent downloads. Commons CSV handles quoting and CRLF record separators. Spreadsheet-risk text receives an apostrophe prefix before quoting. Amounts keep two decimal places and their sign. Spreadsheet applications can remove the prefix when resaving CSV. [CSV export study notes](docs/learning/11-reporting-csv-export.md)
+
+The full backend suite passed 137 tests on PostgreSQL 17.4, including 24 new report tests. The report suite verified all 301 rows in the large fixture, identical repeat downloads, and unchanged source, result, case, note, and audit records. [Feature 11 verification](docs/development-log.md#feature-11--reconciliation-reporting-and-secure-csv-export)
+
 Close the client and server PowerShell sessions when finished. Login throttling is bounded and local to one process, so restarting the app clears its counters. There is no token refresh, browser cookie authentication, or public registration. Use TLS and managed secrets before any non-loopback deployment. This prototype has no production security or compliance certification.
 
 ## Project documentation
@@ -276,3 +302,4 @@ Close the client and server PowerShell sessions when finished. Login throttling 
 - [Authentication and authorization study notes](docs/learning/08-authentication-authorization.md)
 - [Investigation case management study notes](docs/learning/09-investigation-case-management.md)
 - [Concurrency, optimistic locking, and audit study notes](docs/learning/10-concurrency-optimistic-locking-audit.md)
+- [Reporting and CSV export study notes](docs/learning/11-reporting-csv-export.md)

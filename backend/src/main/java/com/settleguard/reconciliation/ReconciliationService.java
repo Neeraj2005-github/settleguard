@@ -7,6 +7,7 @@ import com.settleguard.statements.ProviderSettlementReader;
 import com.settleguard.transactions.InternalPaymentReader;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.Optional;
 
@@ -55,6 +56,10 @@ public class ReconciliationService {
 
     public ReconciliationViews.Run get(UUID organizationId, UUID id) {
         return transactions.get(organizationId, id);
+    }
+
+    public List<ReconciliationViews.ReportRow> reportRows(UUID organizationId, UUID id) {
+        return transactions.reportRows(organizationId, id);
     }
 
     public ReconciliationViews.Page results(UUID organizationId, UUID id,

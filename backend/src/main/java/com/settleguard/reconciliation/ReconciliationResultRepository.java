@@ -4,6 +4,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,6 +35,29 @@ interface ReconciliationResultRepository extends Repository<ReconciliationResult
             group by r.category
             """)
     List<CategoryCount> counts(UUID organizationId, UUID runId);
+
+    @Query(value = """
+            select r.ordinal, r.reference, r.category, r.rule_code as "ruleCode",
+                   r.expected_amount as "expectedAmount", r.actual_amount as "actualAmount",
+                   r.amount_delta as "amountDelta", r.evidence_json ->> 'expectedStatus' as "expectedStatus",
+                   r.evidence_json ->> 'actualStatus' as "actualStatus"
+            from reconciliation_results r
+            where r.organization_id = :organizationId and r.run_id = :runId
+            order by r.ordinal
+            """, nativeQuery = true)
+    List<ReportProjection> reportRows(UUID organizationId, UUID runId);
+
+    interface ReportProjection {
+        int getOrdinal();
+        String getReference();
+        String getCategory();
+        String getRuleCode();
+        BigDecimal getExpectedAmount();
+        BigDecimal getActualAmount();
+        BigDecimal getAmountDelta();
+        String getExpectedStatus();
+        String getActualStatus();
+    }
 
     interface CategoryCount {
         ReconciliationCategory getCategory();

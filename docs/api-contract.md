@@ -1,6 +1,6 @@
 # API contract
 
-All paths use the `/api/v1` prefix. JSON uses camelCase, UUID strings, UTC ISO timestamps, and two-decimal strings for money. Send `application/json` for JSON requests. Reject unknown request properties. Authentication and the temporary test-only access boundary are specified in the [security model](security-model.md).
+All paths use the `/api/v1` prefix. JSON uses camelCase, UUID strings, UTC ISO timestamps, and two-decimal strings for money. Send `application/json` for JSON requests. Reject unknown request properties. The packaged app uses JWT bearer authentication and scoped roles. [Security model](security-model.md)
 
 ## Common responses and validation
 
@@ -37,7 +37,7 @@ User example: `{"id":"<user>","username":"operator1","role":"OPERATOR","active":
 | POST /reconciliations | OPERATOR | `{"internalBatchId":"<internal>","providerBatchId":"<provider>","windowStart":"2026-12-14T00:00:00Z","windowEnd":"2026-12-15T00:00:00Z"}`; enforce source types and data contract bounds | 201 Run or 200 existing Run; Location /api/v1/reconciliations/{id} | 400 INVALID_WINDOW or WRONG_BATCH_TYPE; 404 BATCH_NOT_FOUND |
 | GET /reconciliations/{id} | OPERATOR | Scoped run UUID | 200 Run | 404 RUN_NOT_FOUND |
 | GET /reconciliations/{id}/results | OPERATOR | Scoped run UUID, optional `category`, page and size; ordinal order | 200 page of Result payloads | 400 INVALID_CATEGORY or INVALID_PAGINATION; 404 RUN_NOT_FOUND |
-| GET /reports/reconciliations/{id}.csv | OPERATOR | Scoped run UUID; all result rows in ordinal order | 200 UTF-8 text/csv attachment `reconciliation-<run>.csv` | 404 RUN_NOT_FOUND |
+| GET /reports/reconciliations/{id}.csv | OPERATOR | Scoped, completed run UUID; all result rows in ordinal order; no query parameters | 200 UTF-8 text/csv attachment `reconciliation-<run>.csv` | 400 INVALID_RUN_ID or INVALID_REQUEST; 404 RUN_NOT_FOUND |
 
 Batch example: `{"id":"<internal>","sourceType":"INTERNAL","originalName":"internal-payments.csv","fileSha256":"<64 lowercase hex digits>","fileSize":220,"rowCount":4,"createdAt":"2026-12-14T00:00:00Z"}`. A replay returns the original metadata including filename. Concurrent exact retries never create a second batch.
 
@@ -54,6 +54,8 @@ Result example, returned within the page:
 ~~~
 
 For non-pairs use null for amounts and statuses. Candidate arrays include every eligible candidate on each side, possibly empty. The run supplies rule version and input batches. CSV output headers are `ordinal,reference,category,rule_code,expected_amount,actual_amount,amount_delta,expected_status,actual_status`. Nulls export as empty cells. The JSON results endpoint carries full candidate evidence. For example, the second CSV data record is `2,PAY102,AMOUNT_MISMATCH,GROSS_AMOUNT_DIFFERS,2500.00,2400.00,-100.00,SETTLED,SETTLED`.
+
+The report uses UTF-8 without a BOM, comma delimiters, RFC 4180 quoting and CRLF record separators. A completed run with no eligible references returns the header only. Amounts use two decimal places in INR. The CSV has no timestamp fields. The response sets `Content-Type: text/csv;charset=UTF-8`, `Content-Disposition: attachment` with the canonical run UUID in the filename, and `Cache-Control: no-store`. Spreadsheet-risk text cells receive an apostrophe prefix before CSV quoting. The current source contract already limits references to a safe ASCII pattern. Numeric cells keep their exact representation.
 
 ## Investigations
 

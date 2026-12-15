@@ -188,3 +188,45 @@ See the [concurrency and audit study notes](learning/10-concurrency-optimistic-l
 - The initial run exposed shared test fixture state. The rollback test added a second window for the existing reconciliation test's batches. Isolated that test with the approved UTF-8 BOM form and reran successfully.
 - PAY102 case creation returned 201 and replay returned 200 with the original case. Assignment and review returned 200, adding a note returned 201, and resolve, reopen and return to review returned 200. The final case was IN_REVIEW at version 6 with seven audit events. An invalid transition and stale version returned 409, an anonymous call returned 401, and ADMIN access was denied with 403. PostgreSQL and API reads confirmed the original result still had delta -100.00 INR and selected source values were unchanged.
 - Test-only database constraints forced audit failure for creation, patch and note, and forced a separate note insert failure. The API returned sanitized 500 responses, failed work left no new audit or note rows, and the case version stayed unchanged. The successful retry advanced the case and appended its matching event.
+
+## Feature 11 — Reconciliation reporting and secure CSV export
+
+### Implementation
+
+- Verified Feature 10 at `b0bf0db` and its 113 passing reports. Implemented `GET /api/v1/reports/reconciliations/{id}.csv` for an authenticated OPERATOR. The run must be complete and in the account's organization. Requests use the run UUID and accept zero query parameters.
+- A read-only reconciliation transaction validates the run and projects the nine approved columns in stored ordinal order, including two statuses extracted from JSONB. The query uses the scoped ordinal key. It reads the complete export without API page limits, per-result queries, or candidate-array loading. Full candidate evidence remains accessible through the JSON result pages.
+- Commons CSV writes UTF-8 without a BOM and CRLF between records. The endpoint completes serialization before returning a UUID-named attachment with `Cache-Control: no-store`. Amounts use exact scale-2 plain decimals. Missing, duplicate and ambiguous results retain their rule and classification with empty comparison cells. Risk-bearing text receives an apostrophe before CSV quoting. Spreadsheet applications can strip this prefix when resaving.
+- The import limits and one row per reference bound the report at 20,000 rows. Rows and CSV bytes are buffered in memory. Memory grows with row count and concurrent downloads. The 301-row integration run verifies completeness beyond JSON pagination. It provides no capacity measurement for maximum-size concurrent downloads.
+
+### Backend endpoint review
+
+| Area | Contract coverage reviewed |
+| --- | --- |
+| Identity and administration | JWT login, password changes and token invalidation, offline ADMIN bootstrap, scoped operator provisioning, list, get and deactivate, and role authorization. |
+| Imports | Both CSV uploads, scoped batch lookup, atomic batch and row persistence, and content-based idempotency. |
+| Reconciliation | Deterministic rules, run creation and replay, run retrieval, scoped category filtering and ordinal pagination. |
+| Investigations | Case creation and replay, read, assignment, transitions, versioned notes, stale-write conflicts, and audit history. |
+| Reporting | OPERATOR-only CSV download for completed runs, with ordered classifications, numeric evidence and safe download headers. |
+
+Each route listed in the API contract has a matching handler and role rule. The contract introduction now reflects the packaged JWT security boundary. The core backend API is ready for the frontend milestone. The frontend remains planned.
+
+### Verification
+
+- `mvn -B -ntp -f backend/pom.xml -Dtest=ReconciliationCsvTests,ReportingIntegrationTests test` passed 20 unit tests and four PostgreSQL integration tests after aligning the text prefix with the security model. `mvn -B -ntp -f backend/pom.xml verify` passed all **137 tests** on Java 21.0.6, Maven 3.9.11 and isolated PostgreSQL 17.4. The full run included 96 unit and 41 integration tests, zero failures, errors or skips, and all 113 previous cases.
+- The PAY101–PAY104 run returned 201 for both uploads and reconciliation, 200 for retrieval and both downloads, and 401 for the anonymous download. The two CSV downloads were byte-identical. The parser verified the exact nine headers, the four ordered findings, PAY102 at -100.00 INR, and the empty comparison cells for PAY103 and PAY104. The JSON result retained both PAY104 provider UUIDs and source record numbers.
+- The large export returned all 301 ordered rows and matched the persisted values. The JSON results endpoint returned 25 rows on its default first page. The final ambiguous finding retained two candidates per side in JSON. The empty run returned a header-only CSV.
+- A real ADMIN bearer token received 403. Invalid bearer credentials received 401. Unknown and unfinished runs received 404. Query parameters attempting an organization override returned 400, and a spoofed organization header had no effect. A mismatched organization ID against the read service yielded `RUN_NOT_FOUND` in the single-organization schema.
+- Before and after repeat exports, PostgreSQL snapshots of source rows, the run, results, and an investigation with a note and audit history matched exactly. The download response verified the filename, UTF-8 media type, `no-store`, and `nosniff`.
+- The repackaged JAR rejected startup with a missing or malformed JWT signing key. With a valid generated key, a direct `curl.exe` check returned HTTP 200 with `{"status":"UP"}` from Actuator and HTTP 401 for an anonymous report request. The original PowerShell health probe missed the successful response, so the direct HTTP checks supplied the startup evidence.
+
+See the [reporting and CSV export study notes](learning/11-reporting-csv-export.md).
+
+### Verification
+
+- `mvn -B -ntp -f backend/pom.xml -Dtest=ReconciliationCsvTests,ReportingIntegrationTests test` passed 20 unit tests and four PostgreSQL integration tests after aligning the text prefix with the security model. `mvn -B -ntp -f backend/pom.xml verify` passed all **137 tests** on Java 21.0.6, Maven 3.9.11 and isolated PostgreSQL 17.4. The full run included 96 unit and 41 integration tests, zero failures, errors or skips, and all 113 previous cases.
+- The PAY101–PAY104 run returned 201 for both uploads and reconciliation, 200 for retrieval and both downloads, and 401 for the anonymous download. The two CSV downloads were byte-identical. The parser verified the exact nine headers, the four ordered findings, PAY102 at -100.00 INR, and the empty comparison cells for PAY103 and PAY104. The JSON result retained both PAY104 provider UUIDs and source record numbers.
+- The large export returned all 301 ordered rows and matched the persisted values. The JSON results endpoint returned 25 rows on its default first page. The final ambiguous finding retained two candidates per side in JSON. The empty run returned a header-only CSV.
+- A real ADMIN bearer token received 403. Invalid bearer credentials received 401. Unknown and unfinished runs received 404. Query parameters attempting an organization override returned 400, and a spoofed organization header had no effect. A mismatched organization ID against the read service yielded `RUN_NOT_FOUND` in the single-organization schema.
+- Before and after repeat exports, PostgreSQL snapshots of source rows, the run, results, and an investigation with a note and audit history matched exactly. The download response verified the filename, UTF-8 media type, `no-store`, and `nosniff`.
+
+See the [reporting and CSV export study notes](learning/11-reporting-csv-export.md).

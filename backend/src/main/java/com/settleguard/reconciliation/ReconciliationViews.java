@@ -2,6 +2,7 @@ package com.settleguard.reconciliation;
 
 import com.settleguard.statements.ProviderSettlement;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -43,5 +44,10 @@ public final class ReconciliationViews {
     }
 
     public record Outcome(Run run, boolean created) {
+    }
+
+    public record ReportRow(int ordinal, String reference, String category, String ruleCode,
+                            BigDecimal expectedAmount, BigDecimal actualAmount, BigDecimal amountDelta,
+                            String expectedStatus, String actualStatus) {
     }
 }
