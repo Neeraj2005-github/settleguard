@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 import java.util.List;
 import java.util.Optional;
@@ -13,6 +14,15 @@ import java.util.UUID;
 
 @Service
 public class UserService {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireActiveOperatorForAssignment(UUID org, UUID id) {
+        var user = users.lockScoped(org, id)
+                .orElseThrow(() -> new ApiFailure(404, "ASSIGNEE_NOT_FOUND", "Assignee not found."));
+        if (!user.active || user.role != Role.OPERATOR) {
+            throw new ApiFailure(409, "ASSIGNEE_INACTIVE", "The assignee must be an active operator.");
+        }
+    }
+
     private final UserRepository users;
     private final JdbcClient jdbc;
     private final PasswordEncoder passwords;

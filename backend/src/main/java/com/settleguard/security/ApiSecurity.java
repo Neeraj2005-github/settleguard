@@ -84,6 +84,11 @@ class ApiSecurity {
                                 "/api/v1/reconciliations").hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.GET, "/api/v1/imports/{id}", "/api/v1/reconciliations/{id}",
                                 "/api/v1/reconciliations/{id}/results").hasRole("OPERATOR")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/investigations", "/api/v1/investigations/{id}/notes")
+                                .hasRole("OPERATOR")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/investigations/{id}").hasRole("OPERATOR")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/investigations/{id}", "/api/v1/investigations/{id}/notes",
+                                "/api/v1/investigations/{id}/audit").hasRole("OPERATOR")
                         .anyRequest().denyAll());
         return http.build();
     }

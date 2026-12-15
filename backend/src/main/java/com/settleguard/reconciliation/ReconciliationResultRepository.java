@@ -5,9 +5,19 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 interface ReconciliationResultRepository extends Repository<ReconciliationResultEntity, UUID> {
+    @Query("""
+            select r.category from ReconciliationResultEntity r
+            where r.organizationId = :org and r.id = :id and exists (
+                select 1 from ReconciliationRunEntity run
+                where run.organizationId = :org and run.id = r.runId and run.completedAt is not null
+            )
+            """)
+    Optional<ReconciliationCategory> findCompletedCategory(UUID org, UUID id);
+
     List<ReconciliationResultEntity> findByOrganizationIdAndRunIdOrderByOrdinal(
             UUID organizationId, UUID runId, Pageable pageable);
 

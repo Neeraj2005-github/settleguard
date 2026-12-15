@@ -124,6 +124,8 @@ class AuthenticationIntegrationTests {
         assertProblem(post("/api/v1/users", account.token(), Map.of("username", "other_operator", "password", account.password())),
                 403, "FORBIDDEN");
         assertProblem(post("/api/v1/imports/internal", admin, Map.of()), 403, "FORBIDDEN");
+        assertProblem(post("/api/v1/investigations", admin, Map.of("resultId", UUID.randomUUID())), 403, "FORBIDDEN");
+        assertProblem(get("/api/v1/investigations/" + UUID.randomUUID() + "/audit", admin), 403, "FORBIDDEN");
         assertProblem(post("/api/v1/auth/register", account.token(), Map.of()), 403, "FORBIDDEN");
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("UPDATE users SET role='OWNER' WHERE id=?", account.id()));
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("UPDATE users SET organization_id=? WHERE id=?",

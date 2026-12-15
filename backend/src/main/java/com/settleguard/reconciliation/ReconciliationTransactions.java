@@ -13,6 +13,11 @@ import java.util.UUID;
 
 @Service
 class ReconciliationTransactions {
+    @Transactional(readOnly = true)
+    public Optional<ReconciliationCategory> findResultCategory(UUID org, UUID id) {
+        return results.findCompletedCategory(org, id);
+    }
+
     private final ReconciliationRunClaim claim;
     private final ReconciliationRunRepository runs;
     private final ReconciliationResultRepository results;

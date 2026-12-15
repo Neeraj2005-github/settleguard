@@ -8,9 +8,14 @@ import com.settleguard.transactions.InternalPaymentReader;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
+import java.util.Optional;
 
 @Service
 public class ReconciliationService {
+    public Optional<ReconciliationCategory> findResultCategory(UUID org, UUID id) {
+        return transactions.findResultCategory(org, id);
+    }
+
     private final ImportService imports;
     private final InternalPaymentReader internal;
     private final ProviderSettlementReader provider;

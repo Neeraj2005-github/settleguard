@@ -3,6 +3,8 @@ package com.settleguard.common;
 import com.settleguard.imports.ImportValidationException;
 import com.settleguard.reconciliation.ReconciliationFailure;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.persistence.OptimisticLockException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -78,6 +80,11 @@ public class ApiProblems {
         return response(500, problem);
     }
 
+    @ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
+    ResponseEntity<Map<String, Object>> staleVersion(HttpServletRequest request) {
+        return response(409, body(request, 409, "STALE_VERSION", "Reload the case before retrying."));
+    }
+
     private static ResponseEntity<Map<String, Object>> response(int status, Map<String, Object> problem) {
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
     }
@@ -95,6 +102,7 @@ public class ApiProblems {
         // Do not reflect arbitrary path segments submitted in an invalid request.
         if (path.matches("/api/v1/imports/(internal|provider|[0-9a-fA-F-]{36})")
                 || path.matches("/api/v1/reconciliations(?:/[0-9a-fA-F-]{36}(?:/results)?)?")
+                || path.matches("/api/v1/investigations(?:/[0-9a-fA-F-]{36}(?:/notes|/audit)?)?")
                 || path.matches("/api/v1/(?:auth/(?:login|password)|users(?:/[0-9a-fA-F-]{36})?)")) {
             fields.put("instance", path);
         } else {

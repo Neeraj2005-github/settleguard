@@ -45,7 +45,7 @@ The design is a modular monolith with packages by feature under `com.settleguard
 
 ## Current implementation status
 
-The SettleGuard backend provides JWT authentication, ADMIN and OPERATOR permissions, atomic CSV imports and deterministic reconciliation with persisted runs and evidence. Investigations, reports, and the frontend remain planned.
+The SettleGuard backend provides JWT authentication, atomic CSV imports, deterministic reconciliation, and operator investigation cases with versioned notes and audit history. Reports and the frontend remain planned.
 
 ### CSV validation
 
@@ -222,6 +222,37 @@ Feature 07 verification passed all 86 tests, including seven new PostgreSQL inte
 
 Feature 08 verification passed all 96 tests against isolated PostgreSQL 17.4. The authenticated demo retains the same outcomes and one completed run on replay. Requests without a valid bearer token return 401, and an OPERATOR attempting ADMIN user management receives 403.
 
+## Investigate a reconciliation exception
+
+Flyway V5 adds `investigation_cases`, append-only `case_notes`, and `audit_events`. An authenticated OPERATOR can open one case per eligible finding. The new case returns 201 with its Location, and a repeat returns 200 with the existing case. The case's `resultId` links to the original finding in the reconciliation results for the selected run.
+
+| Current status | Next status | Required reason |
+| --- | --- | --- |
+| OPEN | IN_REVIEW | Optional |
+| IN_REVIEW | RESOLVED | Required |
+| RESOLVED | REOPENED | Required |
+| REOPENED | IN_REVIEW | Optional |
+
+Assignment requires an active operator in the same organization. Send `assigneeId: null` to unassign, or omit the field to retain the current assignment. Assignment-only changes and notes are allowed in every state. A resolution reason stays in audit history when a case reopens. The approved contract uses a reason without a separate resolution code.
+
+Use the operator token and completed run from the preceding example.
+
+~~~powershell
+$cases = "$api/investigations"
+$finding = (Invoke-RestMethod "$runUrl/$($run.id)/results?category=AMOUNT_MISMATCH" -Headers $headers).items[0]
+$case = Invoke-RestMethod $cases -Method Post -Headers $headers -ContentType application/json -Body (@{ resultId = $finding.id } | ConvertTo-Json)
+$caseUrl = "$cases/$($case.id)"
+$case = Invoke-RestMethod $caseUrl -Method Patch -Headers $headers -ContentType application/json -Body (@{ expectedVersion = $case.version; status = 'IN_REVIEW'; assigneeId = $operator.id } | ConvertTo-Json)
+$entry = Invoke-RestMethod "$caseUrl/notes" -Method Post -Headers $headers -ContentType application/json -Body (@{ expectedVersion = $case.version; body = 'Checked the provider statement.' } | ConvertTo-Json)
+$case = Invoke-RestMethod $caseUrl -Method Patch -Headers $headers -ContentType application/json -Body (@{ expectedVersion = $entry.caseVersion; status = 'RESOLVED'; reason = 'Compared gross amounts.' } | ConvertTo-Json)
+Invoke-RestMethod "$caseUrl/notes?page=0&size=25" -Headers $headers
+Invoke-RestMethod "$caseUrl/audit?page=0&size=25" -Headers $headers
+~~~
+
+The example assumes a new case. For an existing case, fetch its current state before transitioning. Every successful patch or note advances the case version and appends one audit event. Stale mutations return 409 and require a reload. A write failure rolls back case state, version, notes, and audit together. Resolving the case records an operator outcome while preserving the original financial result.
+
+Feature 09 passed 102 tests against isolated PostgreSQL 17.4. The PAY102 demo finished at version 6 with seven audit events, while the underlying reconciliation difference stayed at -100.00 INR. See the [development log](docs/development-log.md) for the rollback checks.
+
 Close the client and server PowerShell sessions when finished. Login throttling is bounded and local to one process, so restarting the app clears its counters. There is no token refresh, browser cookie authentication, or public registration. Use TLS and managed secrets before any non-loopback deployment. This prototype has no production security or compliance certification.
 
 ## Project documentation
@@ -239,3 +270,4 @@ Close the client and server PowerShell sessions when finished. Login throttling 
 - [Reconciliation engine study notes](docs/learning/06-reconciliation-engine.md)
 - [Reconciliation persistence and API study notes](docs/learning/07-reconciliation-persistence-apis.md)
 - [Authentication and authorization study notes](docs/learning/08-authentication-authorization.md)
+- [Investigation case management study notes](docs/learning/09-investigation-case-management.md)
