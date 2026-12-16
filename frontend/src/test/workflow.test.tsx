@@ -178,4 +178,20 @@ describe('Financial workflows', () => {
     const request = adapter.mock.calls.find(([config]) => config.method === 'post')?.[0]
     expect(JSON.parse(request?.data)).toEqual({ username: 'new_operator', password: 'synthetic-password' })
   })
+
+  it('keeps keyboard focus in the deactivation flow and returns it on cancel', async () => {
+    const account = { id: accountId, username: 'demo_operator', role: 'OPERATOR', active: true, createdAt: at, updatedAt: at }
+    const adapter = vi.fn<AxiosAdapter>((config) => response(config, 200,
+      config.method === 'patch' ? { ...account, active: false } : account))
+    const user = open(`/users/${accountId}`, adapter, 'ADMIN')
+    const trigger = await screen.findByRole('button', { name: 'Deactivate operator' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('button', { name: 'Deactivate operator' })).toHaveFocus()
+    await user.keyboard('{Enter}{Tab}{Enter}')
+    expect(await screen.findByText('Operator deactivated.')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'demo_operator' })).toHaveFocus()
+  })
 })

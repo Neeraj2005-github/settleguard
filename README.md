@@ -311,7 +311,7 @@ The token stays in memory. Reloading, signing out, an expired session, or a prot
 
 Run `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run build`, and `npm.cmd audit` from `frontend/`. The build writes static assets to `frontend/dist/`. The router uses browser history. A host serving the built assets needs to serve `index.html` for client routes such as `/account`, with assets and API requests handled by their respective servers. Vite development and preview provide this fallback locally.
 
-The frontend passed 33 automated tests with mocked API responses. The separate backend Maven build passed all 140 tests against isolated PostgreSQL 17.4. [Feature 13 verification](docs/development-log.md#feature-13--complete-financial-workflow-and-frontend-integration)
+The frontend passed 34 automated unit and component tests and built for production. The clean Maven build passed 140 tests, including 44 integration tests against isolated PostgreSQL 17.4. [System verification report](docs/verification/system-verification-report.md)
 
 The frontend uses React 19.3.1, TypeScript 6.0.3, Vite 8.4.3, React Router 8.5.4, Tailwind CSS 4.3.5, Axios 1.22.0, TanStack Query 5.108.7, React Hook Form, Zod and Lucide. The lockfile pins the full dependency graph. [Frontend architecture and authentication walkthrough](docs/learning/12-frontend-foundation-authentication.md)
 
@@ -324,7 +324,7 @@ The frontend uses React 19.3.1, TypeScript 6.0.3, Vite 8.4.3, React Router 8.5.4
 5. Open a case from an eligible finding, assign it, move it into review, add a note, resolve, and reopen. If a competing edit wins, review and acknowledge the refreshed version before resubmitting the preserved draft. Audit history shows committed actions in version order.
 6. Download the CSV from the run or Reports. The browser uses the bearer header and releases the download object URL. After a new sign-in, use the paginated history screens to find batches, runs and cases.
 
-Overview counts describe the selected run. Broader browser, accessibility and system verification, together with performance measurements, are planned for Feature 14. [Full-stack workflow walkthrough](docs/learning/13-fullstack-workflow-integration.md)
+Overview counts describe the selected run. The release checks cover a fresh database, packaged startup and offline ADMIN bootstrap. The demo runbook includes the local setup and browser verification instructions. Feature 15 covers performance measurements. The current implementation buffers report exports, inserts reconciliation results individually and emits Vite's bundle-size advisory. [Full-stack workflow walkthrough](docs/learning/13-fullstack-workflow-integration.md) · [Demo runbook](docs/demo-runbook.md)
 
 ## Project documentation
 
@@ -335,6 +335,10 @@ Overview counts describe the selected run. Broader browser, accessibility and sy
 - [Database design](docs/database-design.md)
 - [API contract](docs/api-contract.md)
 - [Development log](docs/development-log.md)
+- [System verification report](docs/verification/system-verification-report.md)
+- [MVP requirements traceability](docs/verification/requirements-traceability.md)
+- [Verification defect register](docs/verification/defect-register.md)
+- [Demo runbook](docs/demo-runbook.md)
 - [Backend foundation study notes](docs/learning/03-backend-foundation.md)
 - [CSV validation study notes](docs/learning/04-csv-import-validation.md)
 - [Import persistence study notes](docs/learning/05-import-persistence-idempotency.md)
@@ -346,3 +350,4 @@ Overview counts describe the selected run. Broader browser, accessibility and sy
 - [Reporting and CSV export study notes](docs/learning/11-reporting-csv-export.md)
 - [Frontend foundation and authentication study notes](docs/learning/12-frontend-foundation-authentication.md)
 - [Full-stack workflow integration study notes](docs/learning/13-fullstack-workflow-integration.md)
+- [System verification and quality assurance study notes](docs/learning/14-system-verification-quality-assurance.md)

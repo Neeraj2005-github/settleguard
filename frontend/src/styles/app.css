@@ -166,13 +166,15 @@ a { text-decoration: none; }
   .app-shell { grid-template-columns: 206px minmax(0, 1fr); }
   .overview-grid { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 760px) {
+@media (max-width: 810px) {
   .login-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .login-brand-panel { padding: 22px 24px 26px; }
   .login-purpose { margin: 22px 0 0; }
   .login-purpose h2 { margin-bottom: 8px; font-size: 1.65rem; }
   .login-purpose p { font-size: .9rem; }
   .login-content { place-content: start center; padding: 30px 22px 38px; }
+}
+@media (max-width: 760px) {
   .app-shell { display: block; }
   .sidebar-brand { padding: 14px 20px; }
   .menu-toggle { display: grid; place-items: center; min-width: 40px; min-height: 40px; }
