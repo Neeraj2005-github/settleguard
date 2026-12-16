@@ -230,3 +230,44 @@ See the [reporting and CSV export study notes](learning/11-reporting-csv-export.
 - Before and after repeat exports, PostgreSQL snapshots of source rows, the run, results, and an investigation with a note and audit history matched exactly. The download response verified the filename, UTF-8 media type, `no-store`, and `nosniff`.
 
 See the [reporting and CSV export study notes](learning/11-reporting-csv-export.md).
+
+## Feature 12 — Frontend foundation and authentication
+
+### Implementation
+
+- Verified Feature 11 at `b0eb418` and its 137 passing reports. Node 24.8.0 and npm 11.6.0 matched the local audit. Initialized the existing `frontend/` folder with an npm lockfile, strict TypeScript, a loopback Vite server, Tailwind, lint and tests.
+- The shell has an original shield mark, navy navigation, neutral surfaces, teal actions, visible focus, breadcrumbs, user identity, and a mobile navigation toggle. Shared components include labeled text and password inputs, form errors and feedback, a loading submit button, page headers and empty state surfaces. The operator overview links to pending financial routes. ADMIN receives user management and account routes. No financial or user-management data are synthesized in the UI.
+- The login DTO has a bearer token and expiry, with no role or username. The frontend requests `GET /users/{JWT subject}` against the real backend. A successful response supplies the ADMIN profile. An authenticated `403 FORBIDDEN` from that ADMIN route identifies the OPERATOR role in the current two-role model. Its display name comes from the normalized username the server authenticated. JWT decoding provides resource and expiry hints. The backend decides authorization.
+- The Axios client uses a ten-second timeout, a scoped bearer interceptor, safe Problem Details codes, and request cancellation for auth forms. A protected 401 applies to the token that made the request. A 403 can be displayed without clearing the session. Authentication stays in memory. Logout, account changes and expiry cancel and clear TanStack Query state. A successful password change requires login because the backend advances the credential version.
+- The loopback frontend origin is `http://localhost:5173`. The API defaults to `http://127.0.0.1:8080/api/v1`. The exact origin is configured using the existing CORS setting. Browser history needs an index fallback when serving built assets. Backend Java, migrations and endpoint permissions remained unchanged.
+
+### Versions
+
+| Area | Direct versions |
+| --- | --- |
+| Runtime | React and React DOM 19.3.1, React Router 8.5.4, TanStack Query 5.108.7, Axios 1.22.0, Lucide 1.92.0, React Hook Form 7.93.0, Hook Form resolvers 7.0.20, Zod 4.6.7 |
+| Build and lint | TypeScript 6.0.3, Vite 8.4.3, Vite React plugin 6.3.1, Tailwind CSS and its Vite plugin 4.3.5, ESLint 10.17.0, TypeScript ESLint 8.76.0, Node types 24.19.5 |
+| Tests | Vitest 5.1.2, React Testing Library 16.3.3, User Event 14.6.15, Jest DOM 8.0.0, jsdom 29.1.1 |
+
+### Verification
+
+- `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` and `npm audit --audit-level=low` passed. Vitest reported 26 passing tests across two files with mocked responses. The production build wrote HTML, 12.43 kB of CSS and 492.16 kB of JavaScript to `dist/`. npm audit reported zero vulnerabilities at verification time.
+- `mvn -B -ntp -f backend/pom.xml verify` passed all 137 backend tests on Java 21.0.6, Maven 3.9.11, and isolated PostgreSQL 17.4. This includes 96 unit and 41 integration tests with zero failures, errors or skips.
+- In headless Chrome 158.0.8127.108, the packaged backend returned Actuator UP and Vite served the app. Synthetic ADMIN and OPERATOR logins showed their permitted links and denied direct navigation outside their roles. The 390 px layout opened and closed the menu and rendered the Reports placeholder without horizontal overflow. An invalid login showed the generic error, and logout and reload returned to sign-in.
+- Chrome exercised the real password change and sign-in with the new password. The old password and bearer returned 401. A simulated browser clock advance cleared the local session. After deactivation, a protected request in the open operator session returned 401 and the app redirected to login. Direct backend wrong-role requests returned 403. CORS preflight returned 200 for the allowlisted origin and 403 for an unlisted origin. Sanitized screenshots and the temporary browser driver live in the ignored local cache.
+- Vite preview served the production `/account` SPA entry and its bundled JavaScript with HTTP 200. Verification stopped Vite, preview, the packaged API and the isolated PostgreSQL server. `git diff --check` passed and the staging area was empty.
+
+### Feature 13 contract proposals
+
+The existing POST responses return the batch, run, or case ID and support following the workflow in one browser session. Existing records can be fetched by UUID. Add discovery only if the frontend needs persisted history across sign-ins:
+
+| Proposed API under `/api/v1` | Minimal behavior |
+| --- | --- |
+| `GET /imports?sourceType=INTERNAL&page=0&size=25` | List scoped batch summaries, optionally filtered by INTERNAL or PROVIDER, for selecting inputs. |
+| `GET /reconciliations?page=0&size=25` | List scoped completed run summaries for reopening results or downloading reports. |
+| `GET /investigations?page=0&size=25` | List scoped case summaries for resuming investigations. |
+| `GET /auth/me` | Optionally replace the role probe with a scoped account identity response available to both authenticated roles. |
+
+Use existing DTO semantics, scoped OPERATOR authorization on financial lists, zero-based bounded pages, and a consistent newest-first order with a UUID tie-breaker. All four entries are proposals. The current `GET /users` API already supports ADMIN user discovery.
+
+See the [frontend foundation and authentication study notes](learning/12-frontend-foundation-authentication.md).

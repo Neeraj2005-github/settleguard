@@ -30,8 +30,8 @@ Finance operations analysts, payment operations teams, small SaaS merchants, and
 | --- | --- |
 | Backend | Java 21, Spring Boot, Maven, Spring Web, Spring Data JPA, validation, Spring Security |
 | Database | Local PostgreSQL and Flyway |
-| Frontend | React and TypeScript |
-| Tests | JUnit, Mockito, PostgreSQL integration tests |
+| Frontend | React, TypeScript, Vite, React Router, Tailwind CSS, TanStack Query, Axios |
+| Tests | JUnit, Mockito, PostgreSQL integration tests, Vitest and React Testing Library |
 
 The design is a modular monolith with packages by feature under `com.settleguard`. React will call a REST API; PostgreSQL will be the source of truth for imports, normalized rows, reconciliation results, investigations, and audit events. API DTOs will be separate from database entities. Docker, Kafka, Redis, Kubernetes, microservices, and AI features are outside the MVP.
 
@@ -45,7 +45,7 @@ The design is a modular monolith with packages by feature under `com.settleguard
 
 ## Current implementation status
 
-The SettleGuard backend provides JWT authentication, atomic CSV imports, deterministic reconciliation, operator investigation cases with versioned notes and audit history, and scoped CSV report downloads. The React frontend is the next planned milestone.
+The SettleGuard backend provides JWT authentication, atomic CSV imports, deterministic reconciliation, operator investigation cases with versioned notes and audit history, and scoped CSV report downloads. The React frontend provides sign-in, role-based navigation, sign-out, and password changes. Financial workflows and ADMIN user management have route foundations and are pending UI integration.
 
 ### CSV validation
 
@@ -58,7 +58,7 @@ The parser uses exact `BigDecimal` amounts and UTC instants, preserves duplicate
 | Path | Current role |
 | --- | --- |
 | `backend/` | Spring Boot application, Flyway migrations, and PostgreSQL integration tests |
-| `frontend/` | Placeholder for React |
+| `frontend/` | React and TypeScript app, auth workflow, UI components, and frontend tests |
 | `docs/` | Project handoff, implementation contracts and development log |
 | `tests/` | Placeholder for cross-component tests |
 | `infra/` | Empty placeholder; no container or deployment setup is planned for the MVP |
@@ -285,6 +285,38 @@ The full backend suite passed 137 tests on PostgreSQL 17.4, including 24 new rep
 
 Close the client and server PowerShell sessions when finished. Login throttling is bounded and local to one process, so restarting the app clears its counters. There is no token refresh, browser cookie authentication, or public registration. Use TLS and managed secrets before any non-loopback deployment. This prototype has no production security or compliance certification.
 
+## Run the frontend locally
+
+Use Node.js 24.8.0 and npm 11.6.0 or a compatible Node 24 and npm 11 release. Start the backend with the database, signing key and administrator provisioning described in [Local backend setup on Windows](#local-backend-setup-on-windows). Set the exact frontend origin in the backend shell before starting the JAR:
+
+~~~powershell
+$env:SETTLEGUARD_CORS_ORIGINS = 'http://localhost:5173'
+& $java -jar $jar
+~~~
+
+Use the ADMIN API walkthrough to provision an OPERATOR account. In a separate PowerShell session, start the frontend:
+
+~~~powershell
+Set-Location frontend
+if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
+npm.cmd ci
+npm.cmd run dev
+~~~
+
+Open `http://localhost:5173`. The default API is `http://127.0.0.1:8080/api/v1`. Vite exposes `VITE_API_BASE_URL` to the browser. Store only the public base URL there. Keep the signing key, database password and account credentials outside frontend settings. Stop both local processes with Ctrl+C when finished.
+
+An OPERATOR sees Overview, Data imports, Reconciliation, Investigations, Reports, and Account settings. An ADMIN sees User management and Account settings. Direct navigation enforces the same role restrictions. An existing protected user endpoint resolves the navigation role after login. The backend validates the bearer token and role on each protected request.
+
+The token stays in memory. Reloading, signing out, an expired session, or a protected 401 returns the user to login and clears cached account data. Password changes return to login because the backend invalidates the old credential version. Local sign-out leaves an issued JWT valid at the server until its normal expiry or server invalidation.
+
+Run `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run build`, and `npm.cmd audit` from `frontend/`. The build writes static assets to `frontend/dist/`. The router uses browser history. A host serving the built assets needs to serve `index.html` for client routes such as `/account`, with assets and API requests handled by their respective servers. Vite development and preview provide this fallback locally.
+
+The frontend passed 26 automated tests with mocked API responses. The separate backend Maven build passed all 137 tests against isolated PostgreSQL 17.4. Real Chrome testing verified both roles, password change and renewed sign-in, logout, role guards, expiry, and deactivation handling. [Visit the verification record](docs/development-log.md#feature-12--frontend-foundation-and-authentication)
+
+The frontend uses React 19.3.1, TypeScript 6.0.3, Vite 8.4.3, React Router 8.5.4, Tailwind CSS 4.3.5, Axios 1.22.0, TanStack Query 5.108.7, React Hook Form, Zod and Lucide. The lockfile pins the full dependency graph. [Frontend architecture and authentication walkthrough](docs/learning/12-frontend-foundation-authentication.md)
+
+Feature 13 will connect the financial routes. The current API can open batches, runs and cases by UUID and return new IDs during creation. Existing records after a new sign-in are hard to discover. The proposed additions are scoped, paginated lists of imports, reconciliation runs and investigations. [Feature 13 contract proposals](docs/development-log.md#feature-12--frontend-foundation-and-authentication)
+
 ## Project documentation
 
 - [Project handoff](docs/SettleGuard_Master_Project_Handoff.md)
@@ -303,3 +335,4 @@ Close the client and server PowerShell sessions when finished. Login throttling 
 - [Investigation case management study notes](docs/learning/09-investigation-case-management.md)
 - [Concurrency, optimistic locking, and audit study notes](docs/learning/10-concurrency-optimistic-locking-audit.md)
 - [Reporting and CSV export study notes](docs/learning/11-reporting-csv-export.md)
+- [Frontend foundation and authentication study notes](docs/learning/12-frontend-foundation-authentication.md)
