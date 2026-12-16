@@ -10,6 +10,19 @@ import java.util.Optional;
 import java.util.UUID;
 
 interface ReconciliationResultRepository extends Repository<ReconciliationResultEntity, UUID> {
+    Optional<ReconciliationResultEntity> findByOrganizationIdAndId(UUID organization, UUID id);
+
+    @Query("""
+            select r.id as id, r.reference as reference from ReconciliationResultEntity r
+            where r.organizationId = :organization and r.id in :ids
+            """)
+    List<Reference> references(UUID organization, List<UUID> ids);
+
+    interface Reference {
+        UUID getId();
+        String getReference();
+    }
+
     @Query("""
             select r.category from ReconciliationResultEntity r
             where r.organizationId = :org and r.id = :id and exists (

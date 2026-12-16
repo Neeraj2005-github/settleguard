@@ -12,7 +12,7 @@ export function AppShell() {
   if (!account) return null
 
   const pages = workspacePages.filter((page) => !page.role || page.role === account.role)
-  const current = pages.find((page) => page.path === pathname)?.title
+  const current = pages.find((page) => page.path === pathname || pathname.startsWith(`${page.path}/`))?.title
     ?? (pathname === '/forbidden' ? 'Access denied' : 'Page not found')
 
   return (
@@ -28,7 +28,7 @@ export function AppShell() {
         </div>
         <nav id="workspace-nav" aria-label="Workspace" className={`workspace-nav${menuOpen ? ' menu-open' : ''}`}>
           {pages.map(({ path, title, icon: Icon }) => (
-            <NavLink key={path} to={path} end onClick={() => setMenuOpen(false)}>
+            <NavLink key={path} to={path} onClick={() => setMenuOpen(false)}>
               <Icon size={19} strokeWidth={1.75} aria-hidden /> <span>{title}</span>
             </NavLink>
           ))}

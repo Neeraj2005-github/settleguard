@@ -6,9 +6,15 @@ import org.springframework.data.repository.Repository;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.List;
+import org.springframework.data.domain.Pageable;
 import java.util.UUID;
 
 interface CaseRepository extends Repository<InvestigationCase, UUID> {
+    long countByOrganizationId(UUID organization);
+    long countByOrganizationIdAndStatus(UUID organization, CaseStatus status);
+    List<InvestigationCase> findByOrganizationIdOrderByUpdatedAtDescIdDesc(UUID organization, Pageable page);
+    List<InvestigationCase> findByOrganizationIdAndStatusOrderByUpdatedAtDescIdDesc(UUID organization, CaseStatus status, Pageable page);
     Optional<InvestigationCase> findByOrganizationIdAndId(UUID org, UUID id);
     Optional<InvestigationCase> findByOrganizationIdAndResultId(UUID org, UUID resultId);
 

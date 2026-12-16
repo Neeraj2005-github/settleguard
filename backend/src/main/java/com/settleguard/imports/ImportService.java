@@ -1,5 +1,9 @@
 package com.settleguard.imports;
 
+import com.settleguard.common.DiscoveryPage;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.annotation.Transactional;
+
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -12,7 +16,10 @@ public class ImportService {
     private final CsvImportParser parser = new CsvImportParser();
     private final ImportBatchWriter writer;
 
-    ImportService(ImportBatchWriter writer) {
+    private final ImportBatchRepository batches;
+
+    ImportService(ImportBatchWriter writer, ImportBatchRepository batches) {
+        this.batches = batches;
         this.writer = writer;
     }
 
@@ -27,6 +34,17 @@ public class ImportService {
 
     public Optional<ImportBatchView> find(UUID organizationId, UUID id) {
         return writer.find(organizationId, id);
+    }
+
+    @Transactional(readOnly = true)
+    public DiscoveryPage<ImportBatchView> list(UUID organization, SourceType type, PageRequest page) {
+        long count = type == null ? batches.countByOrganizationId(organization)
+                : batches.countByOrganizationIdAndSourceType(organization, type);
+        return DiscoveryPage.read(page, count, () -> {
+            var rows = type == null ? batches.findByOrganizationIdOrderByCreatedAtDescIdDesc(organization, page)
+                    : batches.findByOrganizationIdAndSourceTypeOrderByCreatedAtDescIdDesc(organization, type, page);
+            return rows.stream().map(ImportBatchEntity::toView).toList();
+        });
     }
 
     public record Outcome(ImportBatchView batch, boolean created) {

@@ -1,6 +1,8 @@
 package com.settleguard.reporting;
 
 import com.settleguard.auth.AuthenticatedTestApp;
+import com.settleguard.auth.AccountPrincipal;
+import com.settleguard.imports.ImportService;
 import com.settleguard.reconciliation.ReconciliationFailure;
 import com.settleguard.reconciliation.ReconciliationService;
 import org.apache.commons.csv.CSVParser;
@@ -9,6 +11,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -175,6 +178,61 @@ class ReportingIntegrationTests {
         var failure = assertThrows(ReconciliationFailure.class,
                 () -> app.getBean(ReconciliationService.class).reportRows(foreignOrganization, run));
         assertEquals(ReconciliationFailure.Code.RUN_NOT_FOUND, failure.code());
+    }
+
+    @Test
+    void discoversScopedImportsAndCompletedRunsWithDeterministicDatabasePages() throws Exception {
+        var importsPath = "/api/v1/imports?sourceType=INTERNAL&size=1";
+        assertDatabaseOrder(importsPath, jdbc.queryForList("""
+                SELECT id FROM import_batches WHERE organization_id=? AND source_type='INTERNAL'
+                ORDER BY created_at DESC, id DESC
+                """, UUID.class, AccountPrincipal.DEMO_ORGANIZATION));
+        assertEquals("INTERNAL", json(get(importsPath, token), 200).path("items").get(0).path("sourceType").asString());
+        assertDatabaseOrder("/api/v1/reconciliations?size=1", jdbc.queryForList("""
+                SELECT id FROM reconciliation_runs WHERE organization_id=? AND completed_at IS NOT NULL
+                ORDER BY completed_at DESC, id DESC
+                """, UUID.class, AccountPrincipal.DEMO_ORGANIZATION));
+        assertProblem(get("/api/v1/imports?sourceType=unsupported", token), 400, "INVALID_SOURCE_TYPE");
+        assertProblem(get("/api/v1/reconciliations?size=101", token), 400, "INVALID_PAGINATION");
+        assertProblem(get("/api/v1/imports?organizationId=" + UUID.randomUUID(), token), 400, "INVALID_PAGINATION");
+        assertEquals(0, json(get("/api/v1/imports?page=2147483647", token), 200).path("items").size());
+        UUID foreign = UUID.randomUUID();
+        var page = PageRequest.of(0, 25);
+        assertEquals(0, app.getBean(ImportService.class).list(foreign, null, page).totalElements());
+        assertEquals(0, app.getBean(ReconciliationService.class).list(foreign, page).totalElements());
+    }
+
+    @Test
+    void discoversCasesAndIncludesScopedEvidenceOnlyWhenRequested() throws Exception {
+        var results = json(get(runPath(run) + "/results", token), 200).path("items");
+        var resultId = results.get(3).path("id").asString();
+        var response = post("/api/v1/investigations", Map.of("resultId", resultId));
+        var opened = json(response, response.statusCode());
+        assertTrue(response.statusCode() == 200 || response.statusCode() == 201);
+        String id = opened.path("id").asString();
+        var result = json(get("/api/v1/investigations/" + id + "?includeEvidence=true", token), 200).path("finding");
+        assertEquals(run.toString(), result.path("runId").asString());
+        assertEquals(2, result.path("result").path("providerCandidates").size());
+        assertFalse(result.path("result").path("explanation").asString().isBlank());
+        assertEquals(opened, json(get("/api/v1/investigations/" + id, token), 200));
+        assertDatabaseOrder("/api/v1/investigations?status=OPEN&size=1", jdbc.queryForList("""
+                SELECT id FROM investigation_cases WHERE organization_id=? AND status='OPEN' ORDER BY updated_at DESC, id DESC
+                """, UUID.class, AccountPrincipal.DEMO_ORGANIZATION));
+        var listed = json(get("/api/v1/investigations?status=OPEN&size=1", token), 200).path("items").get(0);
+        assertEquals("PAY104", listed.path("reference").asString());
+        assertFalse(listed.has("finding"));
+        assertProblem(get("/api/v1/investigations?status=unsupported", token), 400, "INVALID_CASE_STATUS");
+        assertProblem(get("/api/v1/investigations?page=1&page=2", token), 400, "INVALID_PAGINATION");
+    }
+
+    private void assertDatabaseOrder(String path, List<UUID> ordered) throws Exception {
+        assertFalse(ordered.isEmpty());
+        for (int page = 0; page < Math.min(2, ordered.size()); page++) {
+            var result = json(get(path + "&page=" + page, token), 200);
+            assertEquals(ordered.size(), result.path("totalElements").asInt());
+            assertEquals(1, result.path("items").size());
+            assertEquals(ordered.get(page).toString(), result.path("items").get(0).path("id").asString());
+        }
     }
 
     private List<List<String>> snapshot(UUID caseId) {

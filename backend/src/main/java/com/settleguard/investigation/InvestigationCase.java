@@ -70,6 +70,6 @@ class InvestigationCase {
     }
 
     InvestigationViews.Case view() {
-        return new InvestigationViews.Case(id, resultId, status, assigneeId, resolutionReason, version, createdAt, updatedAt);
+        return new InvestigationViews.Case(id, resultId, status, assigneeId, resolutionReason, version, createdAt, updatedAt, null);
     }
 }

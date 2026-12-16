@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -75,6 +76,10 @@ class InvestigationIntegrationTests {
         var opened = call("POST", CASES, Map.of("resultId", resultId));
         var detail = read(opened, 201);
         UUID caseId = id(detail);
+        var otherOrganization = new AccountPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.OPERATOR, 0);
+        var service = context.getBean(InvestigationService.class);
+        assertEquals(0, service.list(otherOrganization, null, PageRequest.of(0, 25)).totalElements());
+        assertEquals("CASE_NOT_FOUND", assertThrows(ApiFailure.class, () -> service.detail(otherOrganization, caseId)).code());
         String path = CASES + "/" + caseId;
         assertEquals(path, opened.headers().firstValue("Location").orElseThrow());
         assertStatus(detail, "OPEN", 0);

@@ -2,6 +2,8 @@ package com.settleguard.imports;
 
 import com.settleguard.auth.AccountPrincipal;
 import com.settleguard.common.ApiFailure;
+import com.settleguard.common.DiscoveryPage;
+import java.util.Set;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,6 +42,14 @@ class ImportController {
     ResponseEntity<ImportBatchView> provider(@RequestParam MultiValueMap<String, MultipartFile> files,
                                              @AuthenticationPrincipal AccountPrincipal actor) throws IOException {
         return upload(SourceType.PROVIDER, files, actor);
+    }
+
+    @GetMapping
+    DiscoveryPage<ImportBatchView> list(@AuthenticationPrincipal AccountPrincipal actor,
+                                       @RequestParam MultiValueMap<String, String> query) {
+        var page = DiscoveryPage.request(query, Set.of("sourceType"));
+        var type = DiscoveryPage.filter(query.getFirst("sourceType"), SourceType.class, "INVALID_SOURCE_TYPE");
+        return imports.list(actor.organizationId(), type, page);
     }
 
     @GetMapping("/{id}")

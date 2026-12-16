@@ -58,6 +58,11 @@ class ReconciliationRunEntity {
         return id;
     }
 
+    ReconciliationViews.RunItem item() {
+        return new ReconciliationViews.RunItem(id, internalBatchId, providerBatchId, windowStart, windowEnd,
+                ruleVersion, completedAt);
+    }
+
     ReconciliationViews.Run toView(int total, Map<ReconciliationCategory, Integer> counts) {
         return new ReconciliationViews.Run(id, internalBatchId, providerBatchId, windowStart, windowEnd,
                 ruleVersion, createdAt, completedAt, internalRows, providerRows, total, counts);

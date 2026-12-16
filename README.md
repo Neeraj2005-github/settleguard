@@ -45,7 +45,7 @@ The design is a modular monolith with packages by feature under `com.settleguard
 
 ## Current implementation status
 
-The SettleGuard backend provides JWT authentication, atomic CSV imports, deterministic reconciliation, operator investigation cases with versioned notes and audit history, and scoped CSV report downloads. The React frontend provides sign-in, role-based navigation, sign-out, and password changes. Financial workflows and ADMIN user management have route foundations and are pending UI integration.
+The SettleGuard backend provides JWT authentication, atomic CSV imports, deterministic reconciliation, operator investigation cases with versioned notes and audit history, and scoped CSV report downloads. The React frontend integrates those workflows and ADMIN operator provisioning and deactivation.
 
 ### CSV validation
 
@@ -305,17 +305,26 @@ npm.cmd run dev
 
 Open `http://localhost:5173`. The default API is `http://127.0.0.1:8080/api/v1`. Vite exposes `VITE_API_BASE_URL` to the browser. Store only the public base URL there. Keep the signing key, database password and account credentials outside frontend settings. Stop both local processes with Ctrl+C when finished.
 
-An OPERATOR sees Overview, Data imports, Reconciliation, Investigations, Reports, and Account settings. An ADMIN sees User management and Account settings. Direct navigation enforces the same role restrictions. An existing protected user endpoint resolves the navigation role after login. The backend validates the bearer token and role on each protected request.
+An OPERATOR sees Overview, Data imports, Reconciliation, Investigations, Reports, and Account settings. An ADMIN sees User management and Account settings. Direct navigation enforces the same role restrictions. After login, `GET /api/v1/auth/me` supplies the account identity and role. The backend validates the bearer token and role on each protected request.
 
 The token stays in memory. Reloading, signing out, an expired session, or a protected 401 returns the user to login and clears cached account data. Password changes return to login because the backend invalidates the old credential version. Local sign-out leaves an issued JWT valid at the server until its normal expiry or server invalidation.
 
 Run `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run build`, and `npm.cmd audit` from `frontend/`. The build writes static assets to `frontend/dist/`. The router uses browser history. A host serving the built assets needs to serve `index.html` for client routes such as `/account`, with assets and API requests handled by their respective servers. Vite development and preview provide this fallback locally.
 
-The frontend passed 26 automated tests with mocked API responses. The separate backend Maven build passed all 137 tests against isolated PostgreSQL 17.4. Real Chrome testing verified both roles, password change and renewed sign-in, logout, role guards, expiry, and deactivation handling. [Visit the verification record](docs/development-log.md#feature-12--frontend-foundation-and-authentication)
+The frontend passed 33 automated tests with mocked API responses. The separate backend Maven build passed all 140 tests against isolated PostgreSQL 17.4. [Feature 13 verification](docs/development-log.md#feature-13--complete-financial-workflow-and-frontend-integration)
 
 The frontend uses React 19.3.1, TypeScript 6.0.3, Vite 8.4.3, React Router 8.5.4, Tailwind CSS 4.3.5, Axios 1.22.0, TanStack Query 5.108.7, React Hook Form, Zod and Lucide. The lockfile pins the full dependency graph. [Frontend architecture and authentication walkthrough](docs/learning/12-frontend-foundation-authentication.md)
 
-Feature 13 will connect the financial routes. The current API can open batches, runs and cases by UUID and return new IDs during creation. Existing records after a new sign-in are hard to discover. The proposed additions are scoped, paginated lists of imports, reconciliation runs and investigations. [Feature 13 contract proposals](docs/development-log.md#feature-12--frontend-foundation-and-authentication)
+### Browser workflow
+
+1. Bootstrap the ADMIN account, sign in, and create two synthetic operator accounts in User management.
+2. As an OPERATOR, upload the internal and provider fixtures from `backend/src/test/resources/imports/`. Repeating an identical upload displays the existing batch. CSV validation errors show row and field details when available.
+3. Select the batches and enter `2026-12-14T00:00` to `2026-12-15T00:00` UTC in Start reconciliation. The start is inclusive and the end is exclusive. An identical request reopens the persisted run.
+4. Open the run, filter by category, and expand the evidence. PAY102 shows −100.00 INR. PAY104 retains both provider rows. The UI formats decimal strings with exact integer grouping. Missing comparisons display a dash.
+5. Open a case from an eligible finding, assign it, move it into review, add a note, resolve, and reopen. If a competing edit wins, review and acknowledge the refreshed version before resubmitting the preserved draft. Audit history shows committed actions in version order.
+6. Download the CSV from the run or Reports. The browser uses the bearer header and releases the download object URL. After a new sign-in, use the paginated history screens to find batches, runs and cases.
+
+Overview counts describe the selected run. Broader browser, accessibility and system verification, together with performance measurements, are planned for Feature 14. [Full-stack workflow walkthrough](docs/learning/13-fullstack-workflow-integration.md)
 
 ## Project documentation
 
@@ -336,3 +345,4 @@ Feature 13 will connect the financial routes. The current API can open batches, 
 - [Concurrency, optimistic locking, and audit study notes](docs/learning/10-concurrency-optimistic-locking-audit.md)
 - [Reporting and CSV export study notes](docs/learning/11-reporting-csv-export.md)
 - [Frontend foundation and authentication study notes](docs/learning/12-frontend-foundation-authentication.md)
+- [Full-stack workflow integration study notes](docs/learning/13-fullstack-workflow-integration.md)

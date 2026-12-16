@@ -84,8 +84,10 @@ class ReconciliationResultEntity {
     ReconciliationViews.Result toView() {
         return new ReconciliationViews.Result(id, ordinal, reference, category, ruleCode, money(expectedAmount),
                 money(actualAmount), money(amountDelta), evidence.expectedStatus(), evidence.actualStatus(),
-                evidence.mismatches(), evidence.internalCandidates(), evidence.providerCandidates());
+                evidence.mismatches(), evidence.internalCandidates(), evidence.providerCandidates(), evidence.explanation());
     }
+
+    UUID runId() { return runId; }
 
     private static String money(BigDecimal amount) {
         return amount == null ? null : amount.toPlainString();

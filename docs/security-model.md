@@ -19,6 +19,7 @@ Missing or invalid bearer tokens get 401 with `WWW-Authenticate: Bearer` on prot
 | --- | --- |
 | POST /auth/login | Public with throttling |
 | POST /auth/password | Active ADMIN or OPERATOR |
+| GET /auth/me | Active ADMIN or OPERATOR |
 | POST /users | ADMIN |
 | GET /users | ADMIN |
 | GET /users/{id} | ADMIN |
@@ -26,10 +27,14 @@ Missing or invalid bearer tokens get 401 with `WWW-Authenticate: Bearer` on prot
 | POST /imports/internal | OPERATOR |
 | POST /imports/provider | OPERATOR |
 | GET /imports/{id} | OPERATOR |
+| GET /imports | OPERATOR |
 | POST /reconciliations | OPERATOR |
 | GET /reconciliations/{id} | OPERATOR |
+| GET /reconciliations | OPERATOR |
 | GET /reconciliations/{id}/results | OPERATOR |
 | POST /investigations | OPERATOR |
+| GET /investigations | OPERATOR |
+| GET /investigations/assignees | OPERATOR |
 | GET /investigations/{id} | OPERATOR |
 | PATCH /investigations/{id} | OPERATOR |
 | POST /investigations/{id}/notes | OPERATOR |
@@ -42,6 +47,8 @@ Missing or invalid bearer tokens get 401 with `WWW-Authenticate: Bearer` on prot
 If JWT is unavailable, use a separate launcher in test sources against a dedicated synthetic test database. Bind its HTTP server to 127.0.0.1, keep CORS off, and require a per-launch random bearer token provided out of band to local test clients. Inject a server-chosen demo actor and organization, and allow only the import and reconciliation endpoints. The launcher and auth configuration must be absent from the packaged application. The normal application denies those routes until JWT protection is installed. A packaged-artifact check and unauthenticated request check are release gates. Remove the temporary launcher once authenticated API integration tests cover the same paths.
 
 ## Secrets, files and output
+
+The authenticated profile exposes account ID, username, role and organization ID. The browser derives navigation from this response. The assignment directory exposes active operator IDs and usernames within the authenticated organization. The assignment transaction rechecks eligibility. Historical actors remain identifiable by UUID in notes and audit history.
 
 - Supply database credentials and the JWT key outside source control, for example through local process configuration. Fail startup when required secrets are missing. Rotate the signing key by replacing it and requiring a new login. Use a dedicated database role with only the grants needed for each runtime operation.
 - Accept exactly one multipart CSV file. Enforce request/file limits before buffering full input, then validate actual text, structure and fields. Reject archives and binary content regardless of filename or media type. Strip paths and control characters from display filenames, cap at 255 characters and fall back to `upload.csv` if empty. Never use the client filename as a filesystem path. Delete framework spool files after handling the request.

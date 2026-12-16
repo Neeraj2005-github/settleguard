@@ -29,7 +29,7 @@ public final class ReconciliationViews {
                          ProviderSettlement.Status expectedStatus, ProviderSettlement.Status actualStatus,
                          List<ReconciliationResult.Mismatch> mismatches,
                          List<ReconciliationResult.Candidate> internalCandidates,
-                         List<ReconciliationResult.Candidate> providerCandidates) {
+                         List<ReconciliationResult.Candidate> providerCandidates, String explanation) {
         public Result {
             mismatches = List.copyOf(mismatches);
             internalCandidates = List.copyOf(internalCandidates);
@@ -45,6 +45,11 @@ public final class ReconciliationViews {
 
     public record Outcome(Run run, boolean created) {
     }
+
+    public record RunItem(UUID id, UUID internalBatchId, UUID providerBatchId, Instant windowStart, Instant windowEnd,
+                          String ruleVersion, Instant completedAt) {}
+
+    public record Finding(UUID runId, String ruleVersion, Result result) {}
 
     public record ReportRow(int ordinal, String reference, String category, String ruleCode,
                             BigDecimal expectedAmount, BigDecimal actualAmount, BigDecimal amountDelta,

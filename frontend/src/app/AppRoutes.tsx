@@ -5,7 +5,12 @@ import type { Role } from '../auth/contracts'
 import { AppShell } from '../layouts/AppShell'
 import { AccountPage } from '../pages/AccountPage'
 import { LoginPage } from '../pages/LoginPage'
-import { OverviewPage, PendingPage, RouteMessage } from '../pages/WorkspacePages'
+import { OverviewPage, RouteMessage } from '../pages/WorkspacePages'
+import { ImportDetailPage, ImportsPage } from '../pages/ImportsPage'
+import { ReconciliationCreatePage, ReconciliationPage, RunDetailPage } from '../pages/ReconciliationPages'
+import { InvestigationDetailPage, InvestigationsPage } from '../pages/InvestigationsPages'
+import { ReportsPage } from '../pages/ReportsPage'
+import { UserDetailPage, UsersPage } from '../pages/UsersPage'
 import { landingPath, workspacePages } from './workspace'
 
 function RequireAccount() {
@@ -24,9 +29,12 @@ function SignInRoute() {
   const { state } = useLocation()
   if (!account) return <LoginPage />
 
-  const requested = workspacePages.find(({ path }) => path === state?.from)
+  const from: unknown = state?.from
+  const requested = typeof from === 'string' && workspacePages.find(({ path }) =>
+    from === path || (['/imports', '/reconciliation', '/investigations', '/users'].includes(path)
+      && new RegExp(`^${path}/[a-zA-Z0-9-]+$`).test(from)))
   const canReturn = requested && (!requested.role || requested.role === account.role)
-  return <Navigate to={canReturn ? requested.path : landingPath(account.role)} replace />
+  return <Navigate to={typeof from === 'string' && canReturn ? from : landingPath(account.role)} replace />
 }
 
 function IndexRoute() {
@@ -48,11 +56,21 @@ export function AppRoutes() {
         <Route element={<AppShell />}>
           <Route path="/account" element={<AccountPage />} />
           <Route path="/forbidden" element={<RouteMessage forbidden />} />
-          {workspacePages.map(({ path, title, description, role, icon }) => role && (
-            <Route key={path} path={path} element={<RequireRole role={role}>
-              {path === '/overview' ? <OverviewPage /> : <PendingPage title={title} description={description} icon={icon} />}
-            </RequireRole>} />
-          ))}
+          <Route element={<RequireRole role="OPERATOR"><Outlet /></RequireRole>}>
+            <Route path="/overview" element={<OverviewPage />} />
+            <Route path="/imports" element={<ImportsPage />} />
+            <Route path="/imports/:id" element={<ImportDetailPage />} />
+            <Route path="/reconciliation" element={<ReconciliationPage />} />
+            <Route path="/reconciliation/new" element={<ReconciliationCreatePage />} />
+            <Route path="/reconciliation/:id" element={<RunDetailPage />} />
+            <Route path="/investigations" element={<InvestigationsPage />} />
+            <Route path="/investigations/:id" element={<InvestigationDetailPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
+          </Route>
+          <Route element={<RequireRole role="ADMIN"><Outlet /></RequireRole>}>
+            <Route path="/users" element={<UsersPage />} />
+            <Route path="/users/:id" element={<UserDetailPage />} />
+          </Route>
         </Route>
       </Route>
       <Route element={<NotFoundRoute />}><Route path="*" element={<RouteMessage />} /></Route>

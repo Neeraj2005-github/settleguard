@@ -2,6 +2,7 @@ package com.settleguard.reconciliation;
 
 import com.settleguard.auth.AccountPrincipal;
 import com.settleguard.common.ApiFailure;
+import com.settleguard.common.DiscoveryPage;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -52,6 +53,12 @@ class ReconciliationController {
         return ResponseEntity.status(outcome.created() ? 201 : 200)
                 .location(URI.create("/api/v1/reconciliations/" + outcome.run().id()))
                 .body(outcome.run());
+    }
+
+    @GetMapping
+    DiscoveryPage<ReconciliationViews.RunItem> list(@AuthenticationPrincipal AccountPrincipal actor,
+                                                     @RequestParam MultiValueMap<String, String> query) {
+        return service.list(actor.organizationId(), DiscoveryPage.request(query, Set.of()));
     }
 
     @GetMapping("/{id}")

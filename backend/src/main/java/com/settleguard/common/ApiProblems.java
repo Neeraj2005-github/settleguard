@@ -107,11 +107,11 @@ public class ApiProblems {
         fields.put("status", status);
         fields.put("detail", detail);
         // Do not reflect arbitrary path segments submitted in an invalid request.
-        if (path.matches("/api/v1/imports/(internal|provider|[0-9a-fA-F-]{36})")
+        if (path.matches("/api/v1/imports(?:/(internal|provider|[0-9a-fA-F-]{36}))?")
                 || path.matches("/api/v1/reconciliations(?:/[0-9a-fA-F-]{36}(?:/results)?)?")
                 || path.matches("/api/v1/reports/reconciliations/[0-9a-fA-F-]{36}\\.csv")
-                || path.matches("/api/v1/investigations(?:/[0-9a-fA-F-]{36}(?:/notes|/audit)?)?")
-                || path.matches("/api/v1/(?:auth/(?:login|password)|users(?:/[0-9a-fA-F-]{36})?)")) {
+                || path.matches("/api/v1/investigations(?:/assignees|/[0-9a-fA-F-]{36}(?:/notes|/audit)?)?")
+                || path.matches("/api/v1/(?:auth/(?:login|password|me)|users(?:/[0-9a-fA-F-]{36})?)")) {
             fields.put("instance", path);
         } else {
             fields.put("instance", "/api/v1");

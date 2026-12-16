@@ -2,7 +2,9 @@ package com.settleguard.investigation;
 
 import com.settleguard.audit.AuditView;
 import com.settleguard.auth.AccountPrincipal;
+import com.settleguard.auth.UserService;
 import com.settleguard.common.ApiFailure;
+import com.settleguard.common.DiscoveryPage;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -26,9 +28,24 @@ import java.util.UUID;
 @RequestMapping("/api/v1/investigations")
 class InvestigationController {
     private final InvestigationService service;
+    private final UserService users;
 
-    InvestigationController(InvestigationService service) {
+    InvestigationController(InvestigationService service, UserService users) {
         this.service = service;
+        this.users = users;
+    }
+
+    @GetMapping
+    DiscoveryPage<InvestigationViews.Item> list(@AuthenticationPrincipal AccountPrincipal actor,
+                                               @RequestParam MultiValueMap<String, String> query) {
+        var page = DiscoveryPage.request(query, Set.of("status"));
+        return service.list(actor, DiscoveryPage.filter(query.getFirst("status"), CaseStatus.class, "INVALID_CASE_STATUS"), page);
+    }
+
+    @GetMapping("/assignees")
+    DiscoveryPage<UserService.Assignee> assignees(@AuthenticationPrincipal AccountPrincipal actor,
+                                                 @RequestParam MultiValueMap<String, String> query) {
+        return users.assignees(actor, DiscoveryPage.request(query, Set.of()));
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -42,8 +59,11 @@ class InvestigationController {
     }
 
     @GetMapping("/{id}")
-    InvestigationViews.Case get(@AuthenticationPrincipal AccountPrincipal actor, @PathVariable String id) {
-        return service.get(actor, uuid(id));
+    InvestigationViews.Case get(@AuthenticationPrincipal AccountPrincipal actor, @PathVariable String id,
+                                @RequestParam(required = false) String includeEvidence) {
+        if (includeEvidence == null || "false".equals(includeEvidence)) return service.get(actor, uuid(id));
+        if ("true".equals(includeEvidence)) return service.detail(actor, uuid(id));
+        throw invalid("IncludeEvidence must be true or false.");
     }
 
     @PatchMapping(path = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)

@@ -115,6 +115,53 @@ a { text-decoration: none; }
 .skip-link { position: fixed; top: 8px; left: 8px; z-index: 2; transform: translateY(-150%); padding: 9px 15px; border-radius: 6px; background: var(--surface); color: var(--ink); }
 .skip-link:focus { transform: none; }
 
+.work-panel { margin-block: 16px; padding: clamp(16px, 3vw, 25px); min-width: 0; }
+.work-panel h2 { margin-bottom: .55rem; font-size: 1.18rem; font-weight: 680; }
+.work-panel h3, .evidence h3 { margin: .75rem 0 .45rem; font-size: .98rem; font-weight: 660; }
+.work-panel a, .workspace-content > a:not(.button) { color: var(--teal-dark); text-decoration: underline; text-underline-offset: 3px; }
+.work-panel a.button { text-decoration: none; }
+.work-panel a.button-primary { color: white; }
+.workflow-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.workflow-grid > * { min-width: 0; }
+.workflow-form { display: grid; align-content: start; gap: 12px; }
+.workflow-form > button { justify-self: start; }
+.workflow-form label, .inline-filter { font-size: .9rem; font-weight: 650; }
+.workflow-form label { display: grid; gap: 6px; }
+.inline-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.workflow-form select, .inline-filter select, .workflow-form textarea, input[type='file'] {
+  width: 100%; border: 1px solid #afbec4; border-radius: 7px; padding: 9px 10px; background: white; color: var(--ink); font-weight: 400;
+}
+.inline-filter select { width: min(100%, 350px); }
+.workflow-form textarea { min-height: 85px; resize: vertical; }
+.csv-headers { display: block; padding: 9px; margin: 12px 0; background: #edf3f2; overflow-wrap: anywhere; font-size: .8rem; }
+.actions, .section-title, .pagination { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.section-title { justify-content: space-between; margin-bottom: 10px; }
+.pagination { margin-top: 14px; color: var(--muted); font-size: .84rem; }
+.pagination button:disabled, .work-panel button:disabled { opacity: .7; }
+.metadata, .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 13px; margin: 12px 0; }
+.metadata dt, .summary-grid dt, .snapshot dt { color: var(--muted); font-size: .82rem; font-weight: 640; }
+.metadata dd, .snapshot dd { overflow-wrap: anywhere; }
+.summary-grid > div { border: 1px solid var(--line); border-radius: 7px; background: var(--background); padding: 11px; }
+.summary-grid dd { font-size: 1.35rem; font-weight: 690; }
+.summary-grid .summary-positive { background: var(--positive-tint); }
+.table-scroll { max-width: 100%; overflow-x: auto; margin-top: 9px; }
+.table-scroll table { width: 100%; border-collapse: collapse; text-align: left; font-size: .85rem; }
+.table-scroll th, .table-scroll td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.table-scroll th { background: #edf3f2; white-space: nowrap; }
+.status-positive, .status-review { padding: 3px 8px; border-radius: 5px; font-weight: 650; }
+.status-positive { color: var(--positive); background: var(--positive-tint); }
+.status-review { color: var(--warning); background: var(--warning-tint); }
+.result-list details { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.result-list summary { cursor: pointer; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 6px; }
+.result-list summary::before { content: '+'; font-weight: 700; }
+.result-list details[open] summary::before { content: '−'; }
+.result-list details > button { margin: 12px 0; }
+.evidence, .notes-list li { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 7px; }
+.notes-list p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px; }
+.validation-list { list-style: disc; padding-left: 22px; color: var(--negative); }
+
+@media (max-width: 850px) { .workflow-grid { grid-template-columns: minmax(0, 1fr); } }
+
 @media (max-width: 900px) {
   .app-shell { grid-template-columns: 206px minmax(0, 1fr); }
   .overview-grid { grid-template-columns: minmax(0, 1fr); }

@@ -1,6 +1,7 @@
 package com.settleguard.auth;
 
 import com.settleguard.common.ApiFailure;
+import com.settleguard.common.DiscoveryPage;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -77,6 +78,28 @@ public class UserService {
         requireAdmin(actor);
         return requireUser(actor.organizationId(), id).view();
     }
+
+    @Transactional(readOnly = true)
+    public Profile profile(AccountPrincipal actor) {
+        var user = requireUser(actor.organizationId(), actor.id());
+        if (!user.active || user.credentialVersion != actor.credentialVersion()) {
+            throw new ApiFailure(401, "UNAUTHENTICATED", "A valid bearer token is required.");
+        }
+        return new Profile(actor.id(), user.username, user.role, actor.organizationId());
+    }
+
+    @Transactional(readOnly = true)
+    public DiscoveryPage<Assignee> assignees(AccountPrincipal actor, PageRequest page) {
+        if (actor.role() != Role.OPERATOR) throw new ApiFailure(403, "FORBIDDEN", "Access is denied.");
+        var organization = actor.organizationId();
+        return DiscoveryPage.read(page, users.countByOrganizationIdAndRoleAndActiveTrue(organization, Role.OPERATOR),
+                () -> users.findByOrganizationIdAndRoleAndActiveTrueOrderByUsername(organization, Role.OPERATOR, page)
+                        .stream().map(user -> new Assignee(user.id, user.username)).toList());
+    }
+
+    public record Profile(UUID id, String username, Role role, UUID organizationId) {}
+
+    public record Assignee(UUID id, String username) {}
 
     @Transactional(readOnly = true)
     public UserPage list(AccountPrincipal actor, int page, int size) {

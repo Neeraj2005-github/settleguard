@@ -27,7 +27,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -222,7 +224,7 @@ class AuthenticationIntegrationTests {
     }
 
     @Test
-    @Order(6)
+    @Order(7)
     void loginResponseIsMinimalAndFailureMessagesDoNotEnumerateUsers() throws Exception {
         var wrongMedia = send(request("/api/v1/auth/login", null).header("Content-Type", "text/plain")
                 .POST(HttpRequest.BodyPublishers.ofString("invalid")).build());
@@ -242,7 +244,7 @@ class AuthenticationIntegrationTests {
     }
 
     @Test
-    @Order(7)
+    @Order(8)
     void rateLimitsAfterFiveFailuresAndDoesNotExposeActuator() throws Exception {
         var response = login("unknown_admin", UUID.randomUUID().toString());
         assertProblem(response, 429, "LOGIN_THROTTLED");
@@ -252,7 +254,7 @@ class AuthenticationIntegrationTests {
     }
 
     @Test
-    @Order(8)
+    @Order(9)
     void corsPreflightAllowsOnlyTheConfiguredOrigin() throws Exception {
         var allowed = preflight("http://localhost:5174");
         assertEquals(200, allowed.statusCode());
@@ -272,6 +274,34 @@ class AuthenticationIntegrationTests {
         } finally {
             java.util.Arrays.fill(secret, '\0');
         }
+    }
+
+    @Test
+    @Order(6)
+    void authenticatedProfilesAndAssignmentDirectoryRespectScopeAndRoles() throws Exception {
+        String administrator = admin();
+        var operator = operator(administrator);
+        var inactive = operator(administrator);
+        String bearer = body(login(operator.username(), operator.password()), 200).path("accessToken").asString();
+        assertEquals(200, patch("/api/v1/users/" + inactive.id(), administrator, Map.of("active", false)).statusCode());
+        var adminProfile = body(get("/api/v1/auth/me", administrator), 200);
+        var profile = body(get("/api/v1/auth/me", bearer), 200);
+        assertEquals("ADMIN", adminProfile.path("role").asString());
+        assertEquals("OPERATOR", profile.path("role").asString());
+        assertEquals(operator.username(), profile.path("username").asString());
+        assertEquals(operator.id().toString(), profile.path("id").asString());
+        assertEquals(AccountPrincipal.DEMO_ORGANIZATION.toString(), profile.path("organizationId").asString());
+        assertEquals(Set.of("id", "username", "role", "organizationId"), Set.copyOf(profile.propertyNames()));
+        assertProblem(get("/api/v1/auth/me", null), 401, "UNAUTHENTICATED");
+        assertProblem(get("/api/v1/investigations/assignees", administrator), 403, "FORBIDDEN");
+        for (String path : List.of("imports", "reconciliations", "investigations")) {
+            assertProblem(get("/api/v1/" + path, administrator), 403, "FORBIDDEN");
+        }
+        var directory = body(get("/api/v1/investigations/assignees?size=100", bearer), 200).path("items");
+        assertTrue(directory.toString().contains(operator.id().toString()));
+        assertFalse(directory.toString().contains(inactive.id().toString()));
+        assertFalse(directory.toString().contains(adminId.toString()));
+        directory.forEach(item -> assertEquals(Set.of("id", "username"), Set.copyOf(item.propertyNames())));
     }
 
     private static String signed(String key, Operator operator, String issuer, String audience, UUID org,

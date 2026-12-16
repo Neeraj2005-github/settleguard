@@ -1,5 +1,9 @@
 package com.settleguard.reconciliation;
 
+import com.settleguard.common.DiscoveryPage;
+import org.springframework.data.domain.PageRequest;
+import java.util.Map;
+
 import com.settleguard.imports.ImportService;
 import com.settleguard.imports.SourceType;
 import com.settleguard.reconciliation.ReconciliationInput.SourceRecord;
@@ -56,6 +60,18 @@ public class ReconciliationService {
 
     public ReconciliationViews.Run get(UUID organizationId, UUID id) {
         return transactions.get(organizationId, id);
+    }
+
+    public DiscoveryPage<ReconciliationViews.RunItem> list(UUID organization, PageRequest page) {
+        return transactions.list(organization, page);
+    }
+
+    public Optional<ReconciliationViews.Finding> finding(UUID organization, UUID resultId) {
+        return transactions.finding(organization, resultId);
+    }
+
+    public Map<UUID, String> references(UUID organization, List<UUID> resultIds) {
+        return transactions.references(organization, resultIds);
     }
 
     public List<ReconciliationViews.ReportRow> reportRows(UUID organizationId, UUID id) {

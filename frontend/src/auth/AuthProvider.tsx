@@ -1,16 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
-import type { AxiosAdapter } from 'axios'
+import type { AxiosAdapter, AxiosInstance } from 'axios'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, createApiClient } from '../api/client'
 import { AuthContext } from './context'
 import type { SessionNotice } from './context'
-import { adminProfile, loginResponse, tokenHints } from './contracts'
+import { accountProfile, loginResponse, tokenHints } from './contracts'
 import type { Account, LoginFields, PasswordFields } from './contracts'
 
 interface Session {
   token: string
   expiresAt: number
+  stop: AbortController
+  api: AxiosInstance
 }
 
 function readTokenHints(token: string) {
@@ -28,6 +30,7 @@ export function AuthProvider({ children, adapter }: { children: ReactNode; adapt
   const queryClient = useQueryClient()
   const active = useRef<Session | null>(null)
   const [account, setAccount] = useState<Account | null>(null)
+  const [sessionApi, setSessionApi] = useState<AxiosInstance | null>(null)
   const [notice, setNotice] = useState<SessionNotice | null>(null)
   const clearQueries = useCallback(() => {
     void queryClient.cancelQueries()
@@ -35,26 +38,15 @@ export function AuthProvider({ children, adapter }: { children: ReactNode; adapt
   }, [queryClient])
 
   const clearSession = useCallback((reason: SessionNotice | null = null) => {
+    active.current?.stop.abort()
     active.current = null
     clearQueries()
     setAccount(null)
+    setSessionApi(null)
     setNotice(reason)
   }, [clearQueries])
 
-  const [api] = useState(() => createApiClient({
-    adapter,
-    token: () => {
-      const session = active.current
-      if (session && session.expiresAt <= Date.now()) {
-        clearSession('expired')
-        throw new ApiError(401, 'SESSION_EXPIRED')
-      }
-      return session?.token
-    },
-    unauthorized: (token) => {
-      if (active.current?.token === token) clearSession('expired')
-    },
-  }))
+  const [loginApi] = useState(() => createApiClient({ adapter, token: () => undefined, unauthorized: () => {} }))
 
   useEffect(() => {
     const session = active.current
@@ -74,33 +66,34 @@ export function AuthProvider({ children, adapter }: { children: ReactNode; adapt
   }, [account, clearSession])
 
   async function login(fields: LoginFields, signal: AbortSignal) {
-    const { data } = await api.post<unknown>('/auth/login', fields, { signal })
+    const { data } = await loginApi.post<unknown>('/auth/login', fields, { signal })
     const issued = loginResponse.safeParse(data)
     if (!issued.success) throw new ApiError(undefined, 'INVALID_SESSION_RESPONSE')
     const { accessToken, expiresIn } = issued.data
-    const { sub, exp } = readTokenHints(accessToken)
+    const { exp } = readTokenHints(accessToken)
     const expiresAt = Math.min(exp * 1000, Date.now() + expiresIn * 1000)
 
-    let nextAccount: Account
-    try {
-      const profile = await api.get<unknown>(`/users/${sub}`, {
-        signal, headers: { Authorization: `Bearer ${accessToken}` },
-      })
-      const parsed = adminProfile.safeParse(profile.data)
-      if (!parsed.success || parsed.data.id !== sub) throw new ApiError(undefined, 'INVALID_SESSION_RESPONSE')
-      nextAccount = parsed.data
-    } catch (error) {
-      // ADMIN and OPERATOR are the only roles. The protected route returns FORBIDDEN for an active OPERATOR.
-      if (!(error instanceof ApiError) || error.status !== 403 || error.code !== 'FORBIDDEN') throw error
-      nextAccount = { id: sub, username: fields.username.toLowerCase(), role: 'OPERATOR' }
-    }
-
+    const profile = await loginApi.get<unknown>('/auth/me', { signal, headers: { Authorization: `Bearer ${accessToken}` } })
+    const parsed = accountProfile.safeParse(profile.data)
+    if (!parsed.success) throw new ApiError(undefined, 'INVALID_SESSION_RESPONSE')
     signal.throwIfAborted()
     if (expiresAt <= Date.now()) throw new ApiError(401, 'SESSION_EXPIRED')
     clearQueries()
-    active.current = { token: accessToken, expiresAt }
+    active.current?.stop.abort()
+    const stop = new AbortController()
+    const client = createApiClient({ adapter, scope: stop.signal, token: () => {
+      if (expiresAt <= Date.now()) {
+        clearSession('expired')
+        throw new ApiError(401, 'SESSION_EXPIRED')
+      }
+      return accessToken
+    }, unauthorized: () => {
+      if (active.current?.stop === stop) clearSession('expired')
+    } })
+    active.current = { token: accessToken, expiresAt, stop, api: client }
+    setSessionApi(() => client)
     setNotice(null)
-    setAccount(nextAccount)
+    setAccount(parsed.data)
   }
 
   async function changePassword(fields: PasswordFields, signal: AbortSignal) {
@@ -108,7 +101,7 @@ export function AuthProvider({ children, adapter }: { children: ReactNode; adapt
     if (!session) throw new ApiError(401, 'UNAUTHENTICATED')
     const { currentPassword, newPassword } = fields
     try {
-      await api.post('/auth/password', { currentPassword, newPassword }, { signal })
+      await session.api.post('/auth/password', { currentPassword, newPassword }, { signal })
     } catch (error) {
       if (!(error instanceof ApiError) || error.code !== 'CREDENTIALS_CHANGED') throw error
       if (active.current?.token === session.token) clearSession('expired')
@@ -118,7 +111,7 @@ export function AuthProvider({ children, adapter }: { children: ReactNode; adapt
   }
 
   return (
-    <AuthContext.Provider value={{ account, notice, login, changePassword, logout: clearSession }}>
+    <AuthContext.Provider value={{ account, api: sessionApi, notice, login, changePassword, logout: clearSession }}>
       {children}
     </AuthContext.Provider>
   )

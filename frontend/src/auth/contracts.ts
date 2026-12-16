@@ -6,6 +6,7 @@ export interface Account {
   id: string
   username: string
   role: Role
+  organizationId: string
 }
 
 export const loginSchema = z.object({
@@ -15,12 +16,14 @@ export const loginSchema = z.object({
 })
 export type LoginFields = z.infer<typeof loginSchema>
 
+export const newPasswordRule = z.string().refine((password) => {
+  const bytes = new TextEncoder().encode(password).length
+  return bytes >= 12 && bytes <= 72 && !/\p{Surrogate}/u.test(password)
+}, 'Use 12–72 UTF-8 bytes.')
+
 export const passwordSchema = z.object({
   currentPassword: z.string().min(1, 'Enter your current password.'),
-  newPassword: z.string().refine((password) => {
-    const bytes = new TextEncoder().encode(password).length
-    return bytes >= 12 && bytes <= 72 && !/\p{Surrogate}/u.test(password)
-  }, 'Use 12–72 UTF-8 bytes.'),
+  newPassword: newPasswordRule,
   confirmation: z.string().min(1, 'Confirm your new password.'),
 }).refine(({ currentPassword, newPassword }) => newPassword !== currentPassword, {
   path: ['newPassword'], message: 'Choose a password different from your current password.',
@@ -33,8 +36,8 @@ export const loginResponse = z.object({
   accessToken: z.string().min(1), tokenType: z.literal('Bearer'), expiresIn: z.number().int().positive().max(900),
 })
 
-export const tokenHints = z.object({ sub: z.uuid(), exp: z.number().int().positive() })
+export const tokenHints = z.object({ exp: z.number().int().positive() })
 
-export const adminProfile = z.object({
-  id: z.uuid(), username: z.string(), role: z.literal('ADMIN'), active: z.literal(true),
+export const accountProfile = z.object({
+  id: z.uuid(), username: z.string(), role: z.enum(['ADMIN', 'OPERATOR']), organizationId: z.uuid(),
 })

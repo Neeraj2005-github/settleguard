@@ -1,5 +1,9 @@
 package com.settleguard.reconciliation;
 
+import com.settleguard.common.DiscoveryPage;
+import java.util.Map;
+import java.util.stream.Collectors;
+
 import jakarta.persistence.EntityManager;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -39,6 +43,28 @@ class ReconciliationTransactions {
     @Transactional(readOnly = true)
     public ReconciliationViews.Run get(UUID organizationId, UUID id) {
         return summary(organizationId, requireRun(organizationId, id));
+    }
+
+    @Transactional(readOnly = true)
+    public DiscoveryPage<ReconciliationViews.RunItem> list(UUID organization, PageRequest page) {
+        return DiscoveryPage.read(page, runs.countByOrganizationIdAndCompletedAtIsNotNull(organization),
+                () -> runs.findByOrganizationIdAndCompletedAtIsNotNullOrderByCompletedAtDescIdDesc(organization, page)
+                        .stream().map(ReconciliationRunEntity::item).toList());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<ReconciliationViews.Finding> finding(UUID organization, UUID id) {
+        return results.findByOrganizationIdAndId(organization, id).map(result -> {
+            var run = requireRun(organization, result.runId()).item();
+            return new ReconciliationViews.Finding(run.id(), run.ruleVersion(), result.toView());
+        });
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, String> references(UUID organization, List<UUID> ids) {
+        if (ids.isEmpty()) return Map.of();
+        return results.references(organization, ids).stream().collect(Collectors.toMap(
+                ReconciliationResultRepository.Reference::getId, ReconciliationResultRepository.Reference::getReference));
     }
 
     @Transactional(readOnly = true)

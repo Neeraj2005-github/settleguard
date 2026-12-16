@@ -77,13 +77,16 @@ class ApiSecurity {
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/password").hasAnyRole("ADMIN", "OPERATOR")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").hasAnyRole("ADMIN", "OPERATOR")
                         .requestMatchers(HttpMethod.POST, "/api/v1/users").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/users", "/api/v1/users/{id}").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/users/{id}").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/imports/internal", "/api/v1/imports/provider",
                                 "/api/v1/reconciliations").hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.GET, "/api/v1/imports/{id}", "/api/v1/reconciliations/{id}",
-                                "/api/v1/reconciliations/{id}/results", "/api/v1/reports/reconciliations/{id}.csv")
+                                "/api/v1/reconciliations/{id}/results", "/api/v1/reports/reconciliations/{id}.csv",
+                                "/api/v1/imports", "/api/v1/reconciliations", "/api/v1/investigations",
+                                "/api/v1/investigations/assignees")
                                 .hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.POST, "/api/v1/investigations", "/api/v1/investigations/{id}/notes")
                                 .hasRole("OPERATOR")

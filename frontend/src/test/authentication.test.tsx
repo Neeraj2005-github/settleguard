@@ -10,22 +10,26 @@ import { AuthProvider } from '../auth/AuthProvider'
 import type { Role } from '../auth/contracts'
 import { accountId, response, testToken } from './httpFixtures'
 
+const organizationId = '020f928a-9bc9-4018-8888-762206004001'
+const emptyPage = { items: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }
+
+function profile(role: Role) {
+  return { id: accountId, organizationId, role, username: role === 'ADMIN' ? 'demo_admin' : 'demo_operator' }
+}
+
 function fixture(role: Role = 'OPERATOR', options: { expiry?: number; passwordStatus?: 401 | 403 | 409 } = {}) {
   return vi.fn<AxiosAdapter>((config) => {
     if (config.url === '/auth/login') {
       return response(config, 200, { accessToken: testToken(options.expiry), tokenType: 'Bearer', expiresIn: 900 })
     }
-    if (config.url === `/users/${accountId}`) {
-      return role === 'ADMIN' ? response(config, 200, { id: accountId, username: 'demo_admin', role: 'ADMIN', active: true })
-        : response(config, 403, { code: 'FORBIDDEN' })
-    }
+    if (config.url === '/auth/me') return response(config, 200, profile(role))
     if (config.url === '/auth/password') {
       if (options.passwordStatus === 401) return response(config, 401, { code: 'UNAUTHENTICATED' })
       if (options.passwordStatus === 403) return response(config, 403, { code: 'FORBIDDEN' })
       if (options.passwordStatus === 409) return response(config, 409, { code: 'CURRENT_PASSWORD_INVALID' })
       return response(config, 204)
     }
-    return response(config, 404)
+    return response(config, 200, emptyPage)
   })
 }
 
@@ -105,16 +109,17 @@ describe('Authentication and routing', () => {
 
   it('waits for the server role check before rendering protected routes', async () => {
     let finish!: () => void
-    const adapter: AxiosAdapter = (config) => config.url === '/auth/login'
-      ? response(config, 200, { accessToken: testToken(), tokenType: 'Bearer', expiresIn: 900 })
-      : new Promise((resolve, reject) => { finish = () => { void response(config, 403, { code: 'FORBIDDEN' }).then(resolve, reject) } })
+    const login = fixture()
+    const adapter: AxiosAdapter = (config) => config.url === '/auth/me'
+      ? new Promise((resolve) => { finish = () => { void response(config, 200, profile('OPERATOR')).then(resolve) } })
+      : login(config)
     const { user } = openApp(adapter, '/reports')
     await signIn(user)
     expect(await screen.findByRole('button', { name: 'Signing in…' })).toBeDisabled()
     expect(screen.queryByRole('heading', { name: 'Reports' })).not.toBeInTheDocument()
     await act(async () => finish())
     expect(await screen.findByRole('heading', { name: 'Reports' })).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Integration pending' })).toBeVisible()
+    expect(await screen.findByText(/to download its report/)).toBeVisible()
   })
 
   it('protects initial navigation without a token', async () => {

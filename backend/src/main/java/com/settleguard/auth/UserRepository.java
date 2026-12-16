@@ -20,6 +20,10 @@ interface UserRepository extends Repository<UserAccount, UUID> {
     long countByOrganizationId(UUID organizationId);
     List<UserAccount> findByOrganizationIdOrderByUsername(UUID organizationId, Pageable pageable);
 
+    long countByOrganizationIdAndRoleAndActiveTrue(UUID organizationId, Role role);
+
+    List<UserAccount> findByOrganizationIdAndRoleAndActiveTrueOrderByUsername(UUID organizationId, Role role, Pageable page);
+
     @Modifying(clearAutomatically = true)
     @Query("""
             update UserAccount u set u.passwordHash = :hash, u.credentialVersion = u.credentialVersion + 1,

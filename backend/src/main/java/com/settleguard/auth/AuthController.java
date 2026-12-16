@@ -8,13 +8,14 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 @RestController
-@RequestMapping(path = "/api/v1/auth", consumes = MediaType.APPLICATION_JSON_VALUE)
+@RequestMapping("/api/v1/auth")
 class AuthController {
     private final UserService users;
     private final JwtTokens tokens;
@@ -26,7 +27,12 @@ class AuthController {
         this.throttle = throttle;
     }
 
-    @PostMapping("/login")
+    @GetMapping("/me")
+    ResponseEntity<UserService.Profile> me(@AuthenticationPrincipal AccountPrincipal actor) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(users.profile(actor));
+    }
+
+    @PostMapping(path = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<JwtTokens.AccessToken> login(@RequestBody JsonNode request, HttpServletRequest http) {
         AuthRequests.strings(request, "username", "password");
         String normalized;
@@ -48,7 +54,7 @@ class AuthController {
         }
     }
 
-    @PostMapping("/password")
+    @PostMapping(path = "/password", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> change(@AuthenticationPrincipal AccountPrincipal actor, @RequestBody JsonNode request) {
         AuthRequests.strings(request, "currentPassword", "newPassword");
         try {

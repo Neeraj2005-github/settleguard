@@ -7,6 +7,7 @@ import com.settleguard.auth.AccountPrincipal;
 import com.settleguard.auth.Role;
 import com.settleguard.auth.UserService;
 import com.settleguard.common.ApiFailure;
+import com.settleguard.common.DiscoveryPage;
 import com.settleguard.reconciliation.ReconciliationCategory;
 import com.settleguard.reconciliation.ReconciliationService;
 import jakarta.persistence.EntityManager;
@@ -73,6 +74,28 @@ class InvestigationService {
     @Transactional(readOnly = true)
     public InvestigationViews.Case get(AccountPrincipal actor, UUID id) {
         return requireCase(operatorOrganization(actor), id).view();
+    }
+
+    @Transactional(readOnly = true)
+    public InvestigationViews.Case detail(AccountPrincipal actor, UUID id) {
+        UUID organization = operatorOrganization(actor);
+        var detail = requireCase(organization, id).view();
+        return detail.withFinding(reconciliation.finding(organization, detail.resultId()).orElseThrow());
+    }
+
+    @Transactional(readOnly = true)
+    public DiscoveryPage<InvestigationViews.Item> list(AccountPrincipal actor, CaseStatus status, PageRequest page) {
+        UUID organization = operatorOrganization(actor);
+        long count = status == null ? cases.countByOrganizationId(organization)
+                : cases.countByOrganizationIdAndStatus(organization, status);
+        return DiscoveryPage.read(page, count, () -> {
+            var rows = status == null ? cases.findByOrganizationIdOrderByUpdatedAtDescIdDesc(organization, page)
+                    : cases.findByOrganizationIdAndStatusOrderByUpdatedAtDescIdDesc(organization, status, page);
+            var details = rows.stream().map(InvestigationCase::view).toList();
+            var references = reconciliation.references(organization, details.stream().map(InvestigationViews.Case::resultId).toList());
+            return details.stream().map(detail -> new InvestigationViews.Item(detail.id(), references.get(detail.resultId()),
+                    detail.status(), detail.assigneeId(), detail.version(), detail.updatedAt())).toList();
+        });
     }
 
     @Transactional
