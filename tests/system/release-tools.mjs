@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
+import { closeSync, openSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -14,6 +15,7 @@ const java = process.env.SETTLEGUARD_RELEASE_JAVA ?? 'C:\\Program Files\\Java\\j
 const psql = process.env.SETTLEGUARD_RELEASE_PSQL ?? 'C:\\Program Files\\PostgreSQL\\17\\bin\\psql.exe'
 const jar = 'backend/target/settleguard-backend-0.1.0-SNAPSHOT.jar'
 let backend
+let backendLog
 
 function javaEnvironment() {
   return Object.fromEntries(Object.entries(process.env).filter(([key]) =>
@@ -35,8 +37,12 @@ export function query(sql) {
 export async function startBackend() {
   const readiness = await fetch(`${base}/actuator/health`, { signal: AbortSignal.timeout(2_000) }).catch(() => null)
   assert.equal(readiness, null, 'A process is already using the local backend port')
-  backend = spawn(java, ['-jar', jar, '--spring.config.location=classpath:/application.yml'], {
-    env: javaEnvironment(), stdio: 'ignore', windowsHide: true,
+  const trace = Boolean(process.env.SETTLEGUARD_BENCHMARK_TRACE)
+  if (trace) backendLog = openSync('.cache/performance-batches.log', 'w')
+  backend = spawn(java, ['-jar', jar, '--spring.config.location=classpath:/application.yml',
+    ...(trace ? ['--spring.jpa.properties.hibernate.generate_statistics=true', '--logging.level.org.hibernate.stat=DEBUG',
+      '--logging.level.org.hibernate.orm.jdbc.batch=TRACE'] : [])], {
+    env: javaEnvironment(), stdio: trace ? ['ignore', backendLog, backendLog] : 'ignore', windowsHide: true,
   })
   let spawnError
   backend.once('error', (error) => { spawnError = error })
@@ -56,6 +62,7 @@ export async function stopBackend() {
   const stopped = new Promise((resolve) => process.once('exit', resolve))
   process.kill()
   await Promise.race([stopped, delay(10_000, undefined, { ref: false }).then(() => { throw new Error('Packaged backend did not stop') })])
+  if (backendLog !== undefined) { closeSync(backendLog); backendLog = undefined }
 }
 
 export async function bootstrap() {
@@ -115,7 +122,8 @@ export async function verifyFreshDatabase() {
 export async function request(path, { method = 'GET', token, body, form } = {}) {
   const headers = token ? { Authorization: `Bearer ${token}` } : {}
   if (body) headers['Content-Type'] = 'application/json'
-  return fetch(`${api}${path}`, { method, headers, body: form ?? (body ? JSON.stringify(body) : undefined), signal: AbortSignal.timeout(30_000) })
+  const timeout = process.env.SETTLEGUARD_BENCHMARK_OUTPUT ? 180_000 : 30_000
+  return fetch(`${api}${path}`, { method, headers, body: form ?? (body ? JSON.stringify(body) : undefined), signal: AbortSignal.timeout(timeout) })
 }
 
 export function upload(bytes, name) {

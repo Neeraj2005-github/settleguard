@@ -1,4 +1,4 @@
-param([ValidateRange(55452, 65535)][int]$DatabasePort = 55453)
+param([ValidateRange(55452, 65535)][int]$DatabasePort = 55453, [switch]$Benchmark, [switch]$VerifyBackend)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -58,6 +58,32 @@ CREATE DATABASE settleguard OWNER sg_release;
         Check-Exit 'Isolated owner and database provisioning'
     } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
 
+    if ($VerifyBackend) {
+        $env:PGPASSWORD = $bootstrapSecret
+        try {
+            "CREATE DATABASE settleguard_test OWNER sg_release;" | & "$pg\psql.exe" -Xw -h 127.0.0.1 -p $DatabasePort -U sg_bootstrap -d postgres -v ON_ERROR_STOP=1
+            Check-Exit 'Isolated test database provisioning'
+        } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+        $env:SETTLEGUARD_TEST_DB_PORT = "$DatabasePort"
+        $env:SETTLEGUARD_TEST_DB_USER = 'sg_release'
+        $env:SETTLEGUARD_TEST_DB_PASSWORD = $env:SETTLEGUARD_DB_PASSWORD
+        $env:JAVA_HOME = $jdk
+        $maven = (Get-Command mvn.cmd -ErrorAction SilentlyContinue).Source
+        if (!$maven) {
+            $cache = Join-Path $env:USERPROFILE '.m2\wrapper\dists\apache-maven-3.9.11'
+            $maven = (Get-ChildItem -LiteralPath $cache -Filter mvn.cmd -Recurse | Select-Object -First 1).FullName
+        }
+        & $maven -B -ntp -f backend/pom.xml clean verify
+        Check-Exit 'Full Maven verification'
+        return
+    }
+
+    if ($Benchmark) {
+        if (!$env:SETTLEGUARD_BENCHMARK_OUTPUT) { $env:SETTLEGUARD_BENCHMARK_OUTPUT = '.cache/performance-baseline.json' }
+        & $node tests/system/performance-benchmark.mjs
+        Check-Exit 'Packaged performance benchmark'
+        return
+    }
     $preview = Start-Process -FilePath $node -ArgumentList 'node_modules/vite/bin/vite.js preview --host localhost --port 5173 --strictPort' `
         -WorkingDirectory (Join-Path $root 'frontend') -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput (Join-Path $work 'preview-out.log') -RedirectStandardError (Join-Path $work 'preview-error.log')

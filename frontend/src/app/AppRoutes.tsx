@@ -1,17 +1,29 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { useAuth } from '../auth/context'
 import type { Role } from '../auth/contracts'
 import { AppShell } from '../layouts/AppShell'
-import { AccountPage } from '../pages/AccountPage'
 import { LoginPage } from '../pages/LoginPage'
-import { OverviewPage, RouteMessage } from '../pages/WorkspacePages'
-import { ImportDetailPage, ImportsPage } from '../pages/ImportsPage'
-import { ReconciliationCreatePage, ReconciliationPage, RunDetailPage } from '../pages/ReconciliationPages'
-import { InvestigationDetailPage, InvestigationsPage } from '../pages/InvestigationsPages'
-import { ReportsPage } from '../pages/ReportsPage'
-import { UserDetailPage, UsersPage } from '../pages/UsersPage'
 import { landingPath, workspacePages } from './workspace'
+
+const AccountPage = lazy(() => import('../pages/AccountPage').then((module) => ({ default: module.AccountPage })))
+const workspace = () => import('../pages/WorkspacePages')
+const OverviewPage = lazy(() => workspace().then((module) => ({ default: module.OverviewPage })))
+const RouteMessage = lazy(() => workspace().then((module) => ({ default: module.RouteMessage })))
+const imports = () => import('../pages/ImportsPage')
+const ImportsPage = lazy(() => imports().then((module) => ({ default: module.ImportsPage })))
+const ImportDetailPage = lazy(() => imports().then((module) => ({ default: module.ImportDetailPage })))
+const reconciliations = () => import('../pages/ReconciliationPages')
+const ReconciliationPage = lazy(() => reconciliations().then((module) => ({ default: module.ReconciliationPage })))
+const ReconciliationCreatePage = lazy(() => reconciliations().then((module) => ({ default: module.ReconciliationCreatePage })))
+const RunDetailPage = lazy(() => reconciliations().then((module) => ({ default: module.RunDetailPage })))
+const investigations = () => import('../pages/InvestigationsPages')
+const InvestigationsPage = lazy(() => investigations().then((module) => ({ default: module.InvestigationsPage })))
+const InvestigationDetailPage = lazy(() => investigations().then((module) => ({ default: module.InvestigationDetailPage })))
+const ReportsPage = lazy(() => import('../pages/ReportsPage').then((module) => ({ default: module.ReportsPage })))
+const users = () => import('../pages/UsersPage')
+const UsersPage = lazy(() => users().then((module) => ({ default: module.UsersPage })))
+const UserDetailPage = lazy(() => users().then((module) => ({ default: module.UserDetailPage })))
 
 function RequireAccount() {
   const { account } = useAuth()
@@ -49,7 +61,7 @@ function NotFoundRoute() {
 
 export function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<div role="status" className="route-message">Loading page…</div>}><Routes>
       <Route index element={<IndexRoute />} />
       <Route path="/login" element={<SignInRoute />} />
       <Route element={<RequireAccount />}>
@@ -74,6 +86,6 @@ export function AppRoutes() {
         </Route>
       </Route>
       <Route element={<NotFoundRoute />}><Route path="*" element={<RouteMessage />} /></Route>
-    </Routes>
+    </Routes></Suspense>
   )
 }

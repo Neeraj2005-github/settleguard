@@ -105,8 +105,14 @@ class ReconciliationTransactions {
             return new ReconciliationViews.Outcome(summary(key.organizationId(), existing), false);
         }
         UUID id = inserted.orElseThrow();
+        int pending = 0;
         for (var result : output.results()) {
             entities.persist(new ReconciliationResultEntity(key.organizationId(), id, result));
+            if (++pending == 50) {
+                entities.flush();
+                entities.clear();
+                pending = 0;
+            }
         }
         entities.flush();
         claim.complete(key.organizationId(), id);

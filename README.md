@@ -324,7 +324,7 @@ The frontend uses React 19.3.1, TypeScript 6.0.3, Vite 8.4.3, React Router 8.5.4
 5. Open a case from an eligible finding, assign it, move it into review, add a note, resolve, and reopen. If a competing edit wins, review and acknowledge the refreshed version before resubmitting the preserved draft. Audit history shows committed actions in version order.
 6. Download the CSV from the run or Reports. The browser uses the bearer header and releases the download object URL. After a new sign-in, use the paginated history screens to find batches, runs and cases.
 
-Overview counts describe the selected run. The release checks cover a fresh database, packaged startup and offline ADMIN bootstrap. The demo runbook includes the local setup and browser verification instructions. Feature 15 covers performance measurements. The current implementation buffers report exports, inserts reconciliation results individually and emits Vite's bundle-size advisory. [Full-stack workflow walkthrough](docs/learning/13-fullstack-workflow-integration.md) · [Demo runbook](docs/demo-runbook.md)
+Overview counts describe the selected run. The release checks cover a fresh database, packaged startup and offline ADMIN bootstrap. The demo runbook includes local setup and browser verification. Feature 15 measured 1,000 to 10,000 synthetic rows per source and a 20,000 reference case. Hibernate now batches reconciliation result inserts in groups of 50. Frontend routes load page modules on demand, bringing the initial JavaScript chunk below Vite's 500 kB advisory. Report exports remain bounded and buffered. [Benchmark report](docs/performance/benchmark-report.md) · [Demo runbook](docs/demo-runbook.md)
 
 ## Project documentation
 
@@ -336,6 +336,7 @@ Overview counts describe the selected run. The release checks cover a fresh data
 - [API contract](docs/api-contract.md)
 - [Development log](docs/development-log.md)
 - [System verification report](docs/verification/system-verification-report.md)
+- [Performance benchmark and query plans](docs/performance/benchmark-report.md)
 - [MVP requirements traceability](docs/verification/requirements-traceability.md)
 - [Verification defect register](docs/verification/defect-register.md)
 - [Demo runbook](docs/demo-runbook.md)
@@ -351,3 +352,4 @@ Overview counts describe the selected run. The release checks cover a fresh data
 - [Frontend foundation and authentication study notes](docs/learning/12-frontend-foundation-authentication.md)
 - [Full-stack workflow integration study notes](docs/learning/13-fullstack-workflow-integration.md)
 - [System verification and quality assurance study notes](docs/learning/14-system-verification-quality-assurance.md)
+- [Performance engineering study notes](docs/learning/15-performance-engineering.md)
