@@ -36,9 +36,18 @@ Use Windows, JDK 21, Maven 3.9.11, PostgreSQL 17, Node 24, and npm 11. The relea
    [Array]::Clear($secret, 0, $secret.Length)
    ```
 
-3. Set up the separate, empty `settleguard_test` database and `SETTLEGUARD_TEST_DB_*` variables from the README. Run verification to build the JAR, then create the ADMIN in the demo database from an interactive console. Use an initial password of 12–72 UTF-8 bytes. The prompt hides input. A second bootstrap preserves the existing ADMIN. [Backend setup](../README.md#local-backend-setup-on-windows)
+3. Create a separate, empty `settleguard_test` database on the dedicated local cluster. Enter its role password interactively in `psql`. Set its environment variables in the backend shell. Run verification to build the JAR, then create the ADMIN in the demo database from an interactive console. Use an initial password of 12–72 UTF-8 bytes. The prompt hides input. A second bootstrap preserves the existing ADMIN.
+
+   ```sql
+   CREATE ROLE settleguard_test LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+   \password settleguard_test
+   CREATE DATABASE settleguard_test OWNER settleguard_test;
+   ```
 
    ```powershell
+   $env:SETTLEGUARD_TEST_DB_PORT = $env:SETTLEGUARD_DB_PORT
+   $env:SETTLEGUARD_TEST_DB_USER = 'settleguard_test'
+   $env:SETTLEGUARD_TEST_DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Test database password' -AsSecureString)).Password
    & $maven -B -ntp -f backend/pom.xml clean verify
    if ($LASTEXITCODE -ne 0) { throw 'Maven verification failed' }
    $jar = 'backend/target/settleguard-backend-0.1.0-SNAPSHOT.jar'

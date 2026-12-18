@@ -308,3 +308,12 @@ Feature 14 covers broader system, accessibility and browser verification. Featur
 - Measured three fresh synthetic operations at 1,000, 5,000 and 10,000 rows per source, plus 20,000 distinct references, on separate isolated PostgreSQL clusters. The 10,000 row reconciliation median fell from 4,720 to 3,365 ms. The 20,000 reference median fell from 8,730 to 5,907 ms. Import timings also improved. Small replay and page timings moved in both directions.
 - Configured 50 statement JDBC batches and bounded the reconciliation persistence context with a flush and clear every 50 results. All findings and the run remain in one transaction. Route based lazy loading reduced the initial frontend JavaScript chunk from 540,288 to 493,719 bytes, while total JavaScript increased from 540,288 to 546,427 bytes.
 - [Benchmark methods, measurements and plan findings](performance/benchmark-report.md) and [performance engineering study notes](learning/15-performance-engineering.md) record the observations and remaining limits.
+
+## Feature 16 — Final portfolio, documentation and interview readiness
+
+- Reworked the README into a concise implemented-project overview with workflow, architecture, verified screenshots, benchmark figures, test counts, local setup and limitations. Retained detailed setup and demonstration steps in the linked demo runbook.
+- Documented the actual modules, database relationships and request flows in six Mermaid diagrams. Selected nine Chrome captures from the verified synthetic workflow. The screenshots show synthetic usernames and record IDs and no credential inputs or bearer values.
+- Added resume language with a clear AI-assisted development disclosure, a timed operator demo, a 21-day source-reading roadmap, a 60-question code-specific interview handbook and the final project handoff.
+- Documentation-only milestone. The latest verified application gate remains Feature 15's 140 backend tests, 34 frontend tests, production build and Chrome workflow. No application behavior was changed in Feature 16.
+
+[Completion handoff](PROJECT_COMPLETION.md) · [Architecture](architecture.md) · [Resume](portfolio/resume-project.md) · [Demo script](portfolio/demo-script.md) · [Roadmap](learning/00-study-roadmap.md) · [Interview handbook](portfolio/interview-handbook.md)
